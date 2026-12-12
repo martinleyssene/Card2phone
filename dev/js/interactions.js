@@ -21,9 +21,10 @@ function setupDragAndZoom() {
     const minY = halfH + statusH, maxY = window.innerHeight - halfH;
     const ampX = (maxX - minX) / 2;
     const ampY = (maxY - minY) / 2;
-    const gains = parallaxGains(halfW, halfH, ampX, ampY);
-    dragOffsetX = currentX - window.innerWidth / 2 - parallaxOffset(parallaxSmooth.x, ampX, gains.x);
-    dragOffsetY = currentY - window.innerHeight / 2 - parallaxOffset(parallaxSmooth.y, ampY, gains.y);
+    // Effet « bille » : dragOffsetX/Y EST la position de la carte (écart par
+    // rapport au centre de l'écran), donc on y met simplement la position lâchée.
+    dragOffsetX = currentX - window.innerWidth / 2;
+    dragOffsetY = currentY - window.innerHeight / 2;
     parallaxFilteredTarget.x = currentX;
     parallaxFilteredTarget.y = currentY;
     checkIfOutOfBounds();
@@ -140,11 +141,10 @@ function parallaxBoost(amp) {
 // ── VITESSE SELON LA TAILLE DE L'OBJET ──
 // Un petit objet (ou un objet dézoomé) a tout l'écran pour bouger : à
 // inclinaison égale il parcourt donc beaucoup plus de pixels qu'un gros et
-// paraît bien trop rapide. On réduit son « gain » : il faut pencher davantage
-// pour atteindre le bord (qui reste atteignable), mais à chaque degré il se
-// déplace moins vite.
+// paraît bien trop rapide. On réduit donc son « gain » : à inclinaison égale,
+// il glisse moins vite (et peut toujours atteindre les bords).
 const SMALL_REFERENCE_HALF = 100; // demi-taille (px) à partir de laquelle le gain est normal
-const MIN_SMALL_GAIN = 0.4;       // gain d'un tout petit objet (0.4 = 2,5x moins de déplacement par degré)
+const MIN_SMALL_GAIN = 0.4;       // gain d'un tout petit objet (0.4 = 2,5x plus lent)
 
 function parallaxGains(halfW, halfH, ampX, ampY) {
   const avgHalf = (halfW + halfH) / 2;
@@ -152,19 +152,21 @@ function parallaxGains(halfW, halfH, ampX, ampY) {
   return { x: small * parallaxBoost(ampX), y: small * parallaxBoost(ampY) };
 }
 
-// Déplacement (en px, depuis le centre) pour une inclinaison normalisée donnée,
-// limité à la course disponible pour que l'objet ne sorte jamais de l'écran.
-function parallaxOffset(norm, amp, gain) {
-  return Math.min(amp, Math.max(-amp, norm * amp * gain));
-}
+// ── EFFET « BILLE » ──
+// La carte se comporte comme une bille posée sur le téléphone : tant que le
+// téléphone reste penché d'un côté (par rapport à sa position au moment où la
+// carte est apparue), elle continue de glisser vers ce côté, puis reste collée
+// au bord. Elle ne repart dans l'autre sens que si le téléphone est penché de
+// l'autre côté. Plus l'inclinaison est forte, plus elle glisse vite.
+const MARBLE_RATE = 2.0;      // vitesse de glissement (plus grand = plus rapide)
+const MARBLE_DEADZONE = 0.12; // petite inclinaison (~1,5°) ignorée : évite que la carte dérive toute seule
+const MARBLE_MAX_NORM = 2;    // inclinaison maximale prise en compte (2 = ~28°)
 
-// Gains de l'objet tel qu'il est affiché maintenant (taille et zoom actuels).
-function currentParallaxGains() {
-  const { halfW, halfH } = getObjectHalfSize();
-  const statusH = computeStatusBarHeight();
-  const ampX = (window.innerWidth - 2 * halfW) / 2;
-  const ampY = (window.innerHeight - 2 * halfH - statusH) / 2;
-  return parallaxGains(halfW, halfH, ampX, ampY);
+// Transforme l'inclinaison lissée en « force » de glissement, avec zone morte.
+function marbleDrive(norm) {
+  const a = Math.abs(norm);
+  if (a <= MARBLE_DEADZONE) return 0;
+  return Math.sign(norm) * (a - MARBLE_DEADZONE);
 }
 
 function setupParallax() {
@@ -198,21 +200,18 @@ function setupParallax() {
 
     let targetX, targetY;
     if (isParallaxAllowed() && state.settings.parallax) {
-      // Le décalage laissé par un drag manuel (dragOffsetX/Y) s'estompe
-      // progressivement. Sans ça, il reste un biais FIXE qui décale toute la
-      // plage de déplacement d'un côté : après un drag suivi d'un zoom, un
-      // côté de l'écran n'est alors plus jamais atteint (l'écart observé
-      // correspondait exactement à ce dragOffsetX figé). En l'estompant, il
-      // évite toujours le saut immédiat après le drag, mais la pleine
-      // amplitude des deux côtés se restaure d'elle-même après quelques
-      // secondes d'inclinaison normale.
-      dragOffsetX *= 0.98;
-      dragOffsetY *= 0.98;
-      // Le tilt à fond (norm = ±1) correspond à ampX/ampY, en partant du
-      // décalage laissé par un éventuel drag manuel (dragOffsetX/Y)
+      // Effet « bille » : dragOffsetX/Y est la position de la carte (écart par
+      // rapport au centre de l'écran). À chaque image, elle avance selon
+      // l'inclinaison actuelle du téléphone, puis les bords de l'écran l'arrêtent.
+      // Elle ne revient donc que si le téléphone penche de l'autre côté.
       const gains = parallaxGains(halfW, halfH, ampX, ampY);
-      targetX = window.innerWidth / 2 + dragOffsetX + parallaxOffset(parallaxSmooth.x, ampX, gains.x);
-      targetY = window.innerHeight / 2 + dragOffsetY + parallaxOffset(parallaxSmooth.y, ampY, gains.y);
+      const dt = frames / 60;
+      dragOffsetX += marbleDrive(parallaxSmooth.x) * MARBLE_RATE * ampX * gains.x * dt;
+      dragOffsetY += marbleDrive(parallaxSmooth.y) * MARBLE_RATE * ampY * gains.y * dt;
+      dragOffsetX = Math.min(Math.max(dragOffsetX, minX - window.innerWidth / 2), maxX - window.innerWidth / 2);
+      dragOffsetY = Math.min(Math.max(dragOffsetY, minY - window.innerHeight / 2), maxY - window.innerHeight / 2);
+      targetX = window.innerWidth / 2 + dragOffsetX;
+      targetY = window.innerHeight / 2 + dragOffsetY;
     } else {
       targetX = window.innerWidth / 2 + dragOffsetX;
       targetY = window.innerHeight / 2 + dragOffsetY;
@@ -260,14 +259,13 @@ function setupParallax() {
     const gapSec = lastOrientationTime ? (nowMs - lastOrientationTime) / 1000 : 0;
     lastOrientationTime = nowMs;
     const dtSec = gapSec > 0 ? Math.min(Math.max(gapSec, 0.004), 0.1) : 1 / 60;
-    if (!state.objectVisible || isDragging) return;
-    // L'inclinaison est limitée juste à ce qu'il faut pour atteindre le bord
-    // avec le gain actuel de l'objet (1/gain) : ça évite une zone morte où l'objet
-    // reste collé au bord alors qu'on a déjà commencé à repencher.
-    const g = currentParallaxGains();
-    const limX = 1 / g.x, limY = 1 / g.y;
-    const normX = Math.min(Math.max((gammaRaw - baselineGamma) / MAX_TILT_X, -limX), limX);
-    const normY = Math.min(Math.max((betaRaw - baselineBeta) / MAX_TILT_Y, -limY), limY);
+    // On continue de suivre l'inclinaison même pendant un drag au doigt : au
+    // relâchement, la carte repart alors avec la bonne valeur, pas une ancienne.
+    if (!state.objectVisible) return;
+    // Inclinaison par rapport à la position de départ, plafonnée pour qu'un
+    // grand geste ne rende pas la carte trop rapide.
+    const normX = Math.min(Math.max((gammaRaw - baselineGamma) / MAX_TILT_X, -MARBLE_MAX_NORM), MARBLE_MAX_NORM);
+    const normY = Math.min(Math.max((betaRaw - baselineBeta) / MAX_TILT_Y, -MARBLE_MAX_NORM), MARBLE_MAX_NORM);
     // Lissage adaptatif : la part de lissage dépend de la vitesse du geste.
     // (Ce n'est PAS l'ancien multiplicateur d'intensité de l'inclinaison : ici
     // on ne ralentit jamais l'objet, on réduit seulement le retard quand ça bouge.)
