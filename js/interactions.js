@@ -125,8 +125,10 @@ function isParallaxAllowed() {
 // quand il est presque immobile, on lisse beaucoup (anti-tremblement de la main).
 const SMOOTH_MIN_CUTOFF = 1.0; // lissage au repos (plus petit = plus doux, mais plus de retard)
 const SMOOTH_SPEED_GAIN = 2.5; // plus grand = devient réactif plus vite dès que ça bouge
-// Vitesse à laquelle l'objet rattrape sa cible, à 60 images/s (c'était 0.12)
-const FOLLOW_BASE = 0.16;
+// Vitesse (px/s) à laquelle la carte rattrape sa position cible quand elles
+// sont éloignées (après un lâcher hors écran, un zoom...). Vitesse CONSTANTE :
+// l'ancien lissage exponentiel ralentissait la carte à l'approche du bord.
+const CATCHUP_SPEED = 1200;
 // Un gros objet a peu de place pour bouger : même penché, il parcourt peu de
 // pixels, d'où l'impression de lenteur. On amplifie donc son mouvement pour
 // qu'il aille aussi vite qu'un objet de taille moyenne (il atteint juste le bord
@@ -169,6 +171,63 @@ function marbleDrive(norm) {
   return Math.sign(norm) * (a - MARBLE_DEADZONE);
 }
 
+// ── REBOND ──
+// Quand la carte arrive sur un bord, elle rebondit vers l'intérieur de l'écran :
+// fort si elle arrivait vite, quasi nul si elle arrivait doucement.
+const BOUNCE_MIN_SPEED = 60;    // px/s : en dessous, aucun rebond
+const BOUNCE_FULL_SPEED = 500;  // px/s : vitesse d'arrivée qui donne le rebond maximal
+const BOUNCE_MAX_PX = 45;       // hauteur du plus fort rebond (en px)
+const BOUNCE_GRAVITY = 1600;    // plus grand = rebond plus sec et plus court
+const BOUNCE_REBOUND = 0.55;    // part de la vitesse gardée à chaque rebond suivant (plus petit = s'arrête plus vite)
+const BOUNCE_STOP_SPEED = 45;   // px/s : en dessous, le rebond s'arrête
+
+// État du rebond sur chaque axe : b = écart vers l'intérieur (px), v = vitesse
+// de ce petit saut, dir = sens de l'intérieur (+1 = vers la droite/le bas).
+const parallaxBounce = { x: { b: 0, v: 0, dir: 1 }, y: { b: 0, v: 0, dir: 1 } };
+
+function resetBounce() {
+  parallaxBounce.x.b = 0; parallaxBounce.x.v = 0;
+  parallaxBounce.y.b = 0; parallaxBounce.y.v = 0;
+}
+
+// Fait avancer la carte d'une image sur un axe, détecte le choc contre le bord
+// et met à jour le rebond. offset = position (écart au centre de l'écran),
+// renvoie la nouvelle position, toujours comprise entre minOff et maxOff.
+function marbleStep(axis, offset, norm, amp, gain, minOff, maxOff, dt) {
+  const vel = marbleDrive(norm) * MARBLE_RATE * amp * gain; // px/s, signé
+  let next = offset + vel * dt;
+  const bn = parallaxBounce[axis];
+
+  // Choc : la carte atteint un bord alors qu'elle n'y était pas encore
+  // (une carte déjà collée au bord ne rebondit pas en boucle).
+  let away = 0;
+  if (vel > 0 && offset < maxOff - 0.5 && next >= maxOff) away = -1;
+  else if (vel < 0 && offset > minOff + 0.5 && next <= minOff) away = 1;
+  if (away !== 0) {
+    const ratio = Math.min(1, Math.max(0, (Math.abs(vel) - BOUNCE_MIN_SPEED) / (BOUNCE_FULL_SPEED - BOUNCE_MIN_SPEED)));
+    const h = BOUNCE_MAX_PX * Math.pow(ratio, 1.5);
+    if (h > 0.5) {
+      bn.b = 0;
+      bn.v = Math.sqrt(2 * BOUNCE_GRAVITY * h);
+      bn.dir = away;
+    }
+  }
+  next = Math.min(Math.max(next, minOff), maxOff);
+
+  // Le petit saut vers l'intérieur : la gravité le ramène vers le bord, et à
+  // chaque retour il repart plus petit, jusqu'à s'arrêter.
+  if (bn.v !== 0 || bn.b > 0) {
+    bn.v -= BOUNCE_GRAVITY * dt;
+    bn.b += bn.v * dt;
+    if (bn.b <= 0) {
+      bn.b = 0;
+      bn.v = -bn.v * BOUNCE_REBOUND;
+      if (bn.v < BOUNCE_STOP_SPEED) bn.v = 0;
+    }
+  }
+  return next;
+}
+
 function setupParallax() {
   let animFrame = null;
   let lastFrameTime = 0;
@@ -186,7 +245,7 @@ function setupParallax() {
     const nowT = performance.now();
     const frames = lastFrameTime ? Math.min((nowT - lastFrameTime) / 16.667, 3) : 1;
     lastFrameTime = nowT;
-    if (!state.objectVisible || isDragging) return;
+    if (!state.objectVisible || isDragging) { resetBounce(); return; }
 
     const { halfW, halfH } = getObjectHalfSize();
     const minX = halfW, maxX = window.innerWidth - halfW;
@@ -206,12 +265,13 @@ function setupParallax() {
       // Elle ne revient donc que si le téléphone penche de l'autre côté.
       const gains = parallaxGains(halfW, halfH, ampX, ampY);
       const dt = frames / 60;
-      dragOffsetX += marbleDrive(parallaxSmooth.x) * MARBLE_RATE * ampX * gains.x * dt;
-      dragOffsetY += marbleDrive(parallaxSmooth.y) * MARBLE_RATE * ampY * gains.y * dt;
-      dragOffsetX = Math.min(Math.max(dragOffsetX, minX - window.innerWidth / 2), maxX - window.innerWidth / 2);
-      dragOffsetY = Math.min(Math.max(dragOffsetY, minY - window.innerHeight / 2), maxY - window.innerHeight / 2);
-      targetX = window.innerWidth / 2 + dragOffsetX;
-      targetY = window.innerHeight / 2 + dragOffsetY;
+      dragOffsetX = marbleStep('x', dragOffsetX, parallaxSmooth.x, ampX, gains.x,
+        minX - window.innerWidth / 2, maxX - window.innerWidth / 2, dt);
+      dragOffsetY = marbleStep('y', dragOffsetY, parallaxSmooth.y, ampY, gains.y,
+        minY - window.innerHeight / 2, maxY - window.innerHeight / 2, dt);
+      // Le rebond s'ajoute à la position, vers l'intérieur de l'écran
+      targetX = window.innerWidth / 2 + dragOffsetX + parallaxBounce.x.dir * parallaxBounce.x.b;
+      targetY = window.innerHeight / 2 + dragOffsetY + parallaxBounce.y.dir * parallaxBounce.y.b;
     } else {
       targetX = window.innerWidth / 2 + dragOffsetX;
       targetY = window.innerHeight / 2 + dragOffsetY;
@@ -220,27 +280,15 @@ function setupParallax() {
     targetX = Math.min(Math.max(targetX, minX), maxX);
     targetY = Math.min(Math.max(targetY, minY), maxY);
 
-    // Second étage de lissage : la cible elle-même tourne en douceur au lieu
-    // de changer de direction d'un coup, ce qui arrondit les changements de
-    // sens (sans risque de rebond/oscillation, contrairement à un système
-    // "ressort" — ici on ne fait qu'enchaîner deux lissages simples).
-    const followTarget = 1 - Math.pow(1 - 0.2, frames);
-    parallaxFilteredTarget.x += (targetX - parallaxFilteredTarget.x) * followTarget;
-    parallaxFilteredTarget.y += (targetY - parallaxFilteredTarget.y) * followTarget;
-
-    // La VITESSE à laquelle l'objet rattrape sa cible (filtrée) dépend
-    // UNIQUEMENT de la taille de l'objet (petit = plus lent). L'accélération
-    // avec une inclinaison forte est déjà naturelle avec un lerp exponentiel :
-    // plus le tilt est fort, plus la cible est loin, donc plus le déplacement
-    // par frame est grand, même à facteur constant.
-    const REFERENCE_HALF = 100; // ~demi-largeur d'un objet à taille "normale" (100%)
-    const sizeFactor = Math.min(1, Math.max(0.4, ((halfW + halfH) / 2) / REFERENCE_HALF));
-    const lerp = 1 - Math.pow(1 - FOLLOW_BASE * sizeFactor, frames);
-
-    // On glisse doucement vers la cible filtrée (jamais de téléportation,
-    // que ce soit pour le tilt ou pour un retour après un drag hors-cadre)
-    currentX += (parallaxFilteredTarget.x - currentX) * lerp;
-    currentY += (parallaxFilteredTarget.y - currentY) * lerp;
+    // La carte suit directement sa position cible : en effet « bille », cette
+    // position est déjà fluide (elle vient d'une inclinaison lissée), et tout
+    // lissage supplémentaire ralentissait la carte à l'approche du bord.
+    // Seul cas de rattrapage : si la cible est loin (après un lâcher hors
+    // écran, un zoom...), la carte la rejoint à vitesse constante, sans jamais
+    // se téléporter.
+    const maxStep = CATCHUP_SPEED * (frames / 60);
+    currentX += Math.min(Math.max(targetX - currentX, -maxStep), maxStep);
+    currentY += Math.min(Math.max(targetY - currentY, -maxStep), maxStep);
 
     const img = document.getElementById('object-img');
     img.style.transition = 'none';
