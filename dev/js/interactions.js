@@ -163,6 +163,11 @@ function parallaxGains(halfW, halfH, ampX, ampY) {
 const MARBLE_RATE = 2.0;      // vitesse de glissement (plus grand = plus rapide)
 const MARBLE_DEADZONE = 0.12; // petite inclinaison (~1,5°) ignorée : évite que la carte dérive toute seule
 const MARBLE_MAX_NORM = 2;    // inclinaison maximale prise en compte (2 = ~28°)
+// Inertie : la carte a sa propre vitesse, qui ne s'arrête pas net quand tu
+// remets le téléphone à plat : elle garde son élan et ralentit progressivement.
+const MARBLE_ACCEL_TIME = 0.08; // s : temps pour atteindre la vitesse demandée (petit = plus réactif)
+const MARBLE_COAST_TIME = 0.45; // s : élan quand tu redresses (grand = glisse plus longtemps avant de s'arrêter)
+const MARBLE_BRAKE_TIME = 0.2;  // s : freinage quand tu penches dans l'autre sens (grand = plus lent à repartir)
 
 // Transforme l'inclinaison lissée en « force » de glissement, avec zone morte.
 function marbleDrive(norm) {
@@ -181,22 +186,37 @@ const BOUNCE_GRAVITY = 1600;    // plus grand = rebond plus sec et plus court
 const BOUNCE_REBOUND = 0.55;    // part de la vitesse gardée à chaque rebond suivant (plus petit = s'arrête plus vite)
 const BOUNCE_STOP_SPEED = 45;   // px/s : en dessous, le rebond s'arrête
 
-// État du rebond sur chaque axe : b = écart vers l'intérieur (px), v = vitesse
-// de ce petit saut, dir = sens de l'intérieur (+1 = vers la droite/le bas).
-const parallaxBounce = { x: { b: 0, v: 0, dir: 1 }, y: { b: 0, v: 0, dir: 1 } };
+// État de chaque axe : vel = vitesse de la carte elle-même (px/s), puis pour le
+// rebond : b = écart vers l'intérieur (px), v = vitesse de ce petit saut,
+// dir = sens de l'intérieur (+1 = vers la droite/le bas).
+const parallaxBounce = {
+  x: { vel: 0, b: 0, v: 0, dir: 1 },
+  y: { vel: 0, b: 0, v: 0, dir: 1 }
+};
 
 function resetBounce() {
-  parallaxBounce.x.b = 0; parallaxBounce.x.v = 0;
-  parallaxBounce.y.b = 0; parallaxBounce.y.v = 0;
+  parallaxBounce.x.vel = 0; parallaxBounce.x.b = 0; parallaxBounce.x.v = 0;
+  parallaxBounce.y.vel = 0; parallaxBounce.y.b = 0; parallaxBounce.y.v = 0;
 }
 
 // Fait avancer la carte d'une image sur un axe, détecte le choc contre le bord
 // et met à jour le rebond. offset = position (écart au centre de l'écran),
 // renvoie la nouvelle position, toujours comprise entre minOff et maxOff.
 function marbleStep(axis, offset, norm, amp, gain, minOff, maxOff, dt) {
-  const vel = marbleDrive(norm) * MARBLE_RATE * amp * gain; // px/s, signé
-  let next = offset + vel * dt;
   const bn = parallaxBounce[axis];
+  // Vitesse voulue par l'inclinaison actuelle (px/s, signée)
+  const wanted = marbleDrive(norm) * MARBLE_RATE * amp * gain;
+  // La carte a sa propre vitesse (bn.vel), qui rejoint la vitesse voulue avec
+  // de l'inertie : rapidement quand on pousse plus fort, lentement quand on
+  // relâche (elle garde son élan), moyennement quand on penche à l'envers.
+  let tau;
+  if (wanted * bn.vel < 0) tau = MARBLE_BRAKE_TIME;
+  else if (Math.abs(wanted) >= Math.abs(bn.vel)) tau = MARBLE_ACCEL_TIME;
+  else tau = MARBLE_COAST_TIME;
+  bn.vel += (wanted - bn.vel) * (1 - Math.exp(-dt / tau));
+  if (wanted === 0 && Math.abs(bn.vel) < 2) bn.vel = 0; // arrêt final propre
+  const vel = bn.vel;
+  let next = offset + vel * dt;
 
   // Choc : la carte atteint un bord alors qu'elle n'y était pas encore
   // (une carte déjà collée au bord ne rebondit pas en boucle).
@@ -213,6 +233,8 @@ function marbleStep(axis, offset, norm, amp, gain, minOff, maxOff, dt) {
     }
   }
   next = Math.min(Math.max(next, minOff), maxOff);
+  // Arrêtée par le bord : la carte perd sa vitesse vers ce bord
+  if ((next >= maxOff && bn.vel > 0) || (next <= minOff && bn.vel < 0)) bn.vel = 0;
 
   // Le petit saut vers l'intérieur : la gravité le ramène vers le bord, et à
   // chaque retour il repart plus petit, jusqu'à s'arrêter.
