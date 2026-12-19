@@ -23,6 +23,8 @@ function renderObjects() {
   addBtn.onclick = importObject;
   addBtn.textContent = '+';
   grid.appendChild(addBtn);
+  // Garde la liste « objet pour chaque déclencheur » à jour (après un import, etc.)
+  if (typeof renderTriggerObjects === 'function') renderTriggerObjects();
 }
 
 function selectObject(obj) {

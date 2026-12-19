@@ -1,4 +1,36 @@
 // ── LANCEMENT ──
+// Id de l'objet actuellement chargé dans l'image de performance, images
+// préchargées (changement d'objet instantané à l'apparition) et écouteurs
+// des déclencheurs à retirer au prochain lancement.
+let shownObjectId = null;
+let preloadedImages = [];
+let triggerCleanups = [];
+
+// Charge un objet dans l'image de performance : image + taille choisie (curseur).
+function prepareObject(obj) {
+  const img = document.getElementById('object-img');
+  const size = document.getElementById('size-slider').value;
+  const freshObj = state.objects.find(o => o.id === obj.id);
+  const realSize = freshObj?.realSize ?? obj.realSize;
+  const baseWidth = realSize ? realSize : 60;
+  img.src = obj.src;
+  // currentScale : le scale qui correspond à la taille du curseur pour cet objet
+  currentScale = (parseInt(size) / 100 * baseWidth * SIZE_CALIBRATION) / 100;
+  img.style.transform = `translate(-50%, -50%) scale(${currentScale})`;
+  shownObjectId = obj.id;
+}
+
+// Objet à faire apparaître pour un déclencheur : celui qui lui est associé,
+// sinon l'objet sélectionné.
+function objectForTrigger(triggerId) {
+  const assigned = triggerId ? state.triggers[triggerId] : null;
+  if (assigned !== null && assigned !== undefined) {
+    const found = state.objects.find(o => String(o.id) === String(assigned));
+    if (found) return found;
+  }
+  return state.selectedObject;
+}
+
 async function launch() {
   if (!state.selectedObject) { alert('Sélectionne un objet !'); return; }
 
@@ -24,13 +56,7 @@ async function launch() {
   // Objet
   const size = document.getElementById('size-slider').value;
   const img = document.getElementById('object-img');
-  img.src = state.selectedObject.src;
-  const freshObj = state.objects.find(o => o.id === state.selectedObject.id);
-  const realSize = freshObj?.realSize ?? state.selectedObject?.realSize;
-  const baseWidth = realSize ? realSize : 60;
-  // baseScale = le scale qui correspond à 100% du curseur pour cet objet
-  // On stocke le scale de base dans currentScale pour que applyTransform l'utilise
-  currentScale = (parseInt(size) / 100 * baseWidth * SIZE_CALIBRATION) / 100;
+  prepareObject(state.selectedObject);
   img.style.width = '60vmin';
   img.style.maxHeight = 'none';
   img.style.transformOrigin = 'center center';
@@ -54,10 +80,10 @@ async function launch() {
   setupWallpaperSwipe();
   setupThreeFingerSwipe();
 
-  if (state.sensorPermission) {
-    setupPerformanceTriggers();
-    if (state.settings.parallax) setupParallax();
-  }
+  // Les déclencheurs par toucher marchent sans l'autorisation des capteurs :
+  // on les installe toujours. Seuls le shake et le parallaxe en ont besoin.
+  setupPerformanceTriggers();
+  if (state.sensorPermission && state.settings.parallax) setupParallax();
 
   document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -95,8 +121,12 @@ function requestSensorPermissions() {
 
 
 // ── AFFICHAGE OBJET ──
-function showObject() {
+function showObject(triggerId) {
   if (state.objectVisible) return;
+  // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
+  // ce n'est pas déjà le bon (ça garde le zoom fait au pincement sinon).
+  const obj = objectForTrigger(triggerId);
+  if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
   state.objectVisible = true;
   // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
   // «centre» du parallaxe, quelle que soit la façon dont tu tiens le téléphone.
@@ -189,16 +219,46 @@ function checkIfOutOfBounds() {
 }
 
 // ── DÉCLENCHEURS PERFORMANCE ──
+// Plusieurs déclencheurs peuvent être actifs en même temps. Ceux par toucher
+// marchent toujours ; seul le shake a besoin de l'autorisation des capteurs.
 function setupPerformanceTriggers() {
-  if (state.trigger === 'shake') {
-    window.addEventListener('devicemotion', onShake);
-  } else if (state.trigger.startsWith('tap-')) {
-    const zone = document.getElementById(state.trigger);
-    if (zone) {
-      zone.style.display = 'block';
-      zone.addEventListener('pointerdown', showObject);
+  // Retire ceux d'un lancement précédent (évite les doublons)
+  triggerCleanups.forEach(fn => fn());
+  triggerCleanups = [];
+  preloadedImages = [];
+
+  const active = Object.assign({}, state.triggers);
+  // Sécurité : si aucun déclencheur ne peut marcher (ex. seulement le shake sans
+  // autorisation), on ajoute le toucher au centre pour ce lancement, afin que
+  // l'objet puisse toujours apparaître.
+  const usable = Object.keys(active).some(k => k !== 'shake' || state.sensorPermission);
+  if (!usable) active['tap-center'] = null;
+
+  Object.keys(active).forEach(key => {
+    // Précharge l'objet associé pour que son apparition soit instantanée
+    const obj = objectForTrigger(key);
+    if (obj) {
+      const im = new Image();
+      im.src = obj.src;
+      preloadedImages.push(im);
     }
-  }
+
+    if (key === 'shake') {
+      if (!state.sensorPermission) return;
+      window.addEventListener('devicemotion', onShake);
+      triggerCleanups.push(() => window.removeEventListener('devicemotion', onShake));
+    } else if (key.startsWith('tap-')) {
+      const zone = document.getElementById(key);
+      if (!zone) return;
+      const handler = () => showObject(key);
+      zone.style.display = 'block';
+      zone.addEventListener('pointerdown', handler);
+      triggerCleanups.push(() => {
+        zone.removeEventListener('pointerdown', handler);
+        zone.style.display = '';
+      });
+    }
+  });
 }
 
 function onShake(e) {
@@ -208,7 +268,7 @@ function onShake(e) {
   const now = Date.now();
   if (total > 35 && now - lastShake > 1500) {
     lastShake = now;
-    showObject();
+    showObject('shake');
   }
 }
 

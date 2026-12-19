@@ -89,9 +89,14 @@
       <span class="setting-label">Mode répétition</span>
       <div class="toggle" id="toggle-repeat" onclick="toggleSetting(this)"></div>
     </div>
+    <div class="setting-row">
+      <span class="setting-label">Mode hors ligne</span>
+      <button id="offline-btn" onclick="prepareOffline()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Préparer</button>
+    </div>
+    <p id="offline-status" style="font-size:11px;color:#666;margin:-6px 0 10px;">Vérification…</p>
   </div>
 
-  <p class="section-title">Déclencheur</p>
+  <p class="section-title">Déclencheurs (plusieurs possibles)</p>
   <div class="settings-block">
     <div class="trigger-options" id="trigger-options">
       <div class="trigger-btn selected" data-trigger="shake">
@@ -113,6 +118,8 @@
         <div class="trigger-icon">⊙</div>Centre
       </div>
     </div>
+    <p id="trigger-hint" style="display:none;font-size:11px;color:#e0a020;margin:10px 0 0;"></p>
+    <div id="trigger-objects"></div>
   </div>
 
   <p class="section-title">Fonds d'écran (optionnel)</p>
@@ -190,6 +197,7 @@
 <script src="js/settings.js"></script>
 <script src="js/performance.js"></script>
 <script src="js/interactions.js"></script>
+<script src="js/offline.js"></script>
 
 </body>
 </html>

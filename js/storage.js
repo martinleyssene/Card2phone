@@ -11,8 +11,15 @@ function loadFromStorage() {
     if (wps) state.wallpapers = JSON.parse(wps);
     const settings = localStorage.getItem('mp_settings');
     if (settings) state.settings = { ...state.settings, ...JSON.parse(settings) };
-    const trigger = localStorage.getItem('mp_trigger');
-    if (trigger) state.trigger = trigger;
+    const trigs = localStorage.getItem('mp_triggers');
+    if (trigs) {
+      const parsed = JSON.parse(trigs);
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length) state.triggers = parsed;
+    } else {
+      // Ancienne version : un seul déclencheur était enregistré (mp_trigger)
+      const oldTrigger = localStorage.getItem('mp_trigger');
+      if (oldTrigger) state.triggers = { [oldTrigger]: null };
+    }
     const sensorPerm = localStorage.getItem('mp_sensor_permission');
     if (sensorPerm === 'granted') state.sensorPermission = true;
     const phone = localStorage.getItem('mp_phone');
@@ -29,7 +36,7 @@ function saveToStorage() {
     localStorage.setItem('mp_objects', JSON.stringify(importedOnly));
     localStorage.setItem('mp_wallpapers', JSON.stringify(state.wallpapers));
     localStorage.setItem('mp_settings', JSON.stringify(state.settings));
-    localStorage.setItem('mp_trigger', state.trigger);
+    localStorage.setItem('mp_triggers', JSON.stringify(state.triggers));
     localStorage.setItem('mp_sensor_permission', state.sensorPermission ? 'granted' : 'denied');
     localStorage.setItem('mp_phone', state.phoneModel);
     localStorage.setItem('mp_finetune', state.wallpaperFineTune);
