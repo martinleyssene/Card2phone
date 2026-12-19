@@ -40,7 +40,8 @@ const state = {
   sensorPermission: false,
   settings: {
     parallax: true, vibration: true, sound: false,
-    wakelock: true, repeat: false, zoomLock: false, exitThreshold: 80
+    wakelock: true, zoomLock: false, exitThreshold: 80,
+    repeatCount: 1, repeatUntil: 'count'
   }
 };
 
