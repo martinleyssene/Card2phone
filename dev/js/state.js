@@ -28,7 +28,10 @@ const state = {
     { id: 'default_11', name: 'Paquet bleu', src: 'Paquet bleu.PNG', realSize: 158 },
   ],
   selectedObject: null,
-  trigger: 'shake',
+  // Déclencheurs actifs : clé = déclencheur, valeur = id de l'objet associé
+  // (null = l'objet sélectionné). Par défaut : toucher au centre, qui marche
+  // sans l'autorisation des capteurs (contrairement au shake).
+  triggers: { 'tap-center': null },
   wallpapers: [null, null, null],
   currentWallpaper: 0,
   phoneModel: 'auto',
@@ -105,8 +108,6 @@ window.onload = () => {
     const found = state.objects.find(o => o.id.toString() === selectedId);
     if (found) selectObject(found);
   }
-  const trigger = localStorage.getItem('mp_trigger');
-  if (trigger) state.trigger = trigger;
   setupTriggerButtons();
   syncSensorsToggleUI();
 
