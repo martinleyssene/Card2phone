@@ -156,9 +156,15 @@ function renderRoutines() {
     const label = document.createElement('span');
     label.className = 'setting-label';
     label.textContent = (r.id === state.activeRoutineId ? '✓ ' : '') + r.name;
+    // Toucher la ligne ouvre la page de détail de la routine
+    row.style.cursor = 'pointer';
+    row.onclick = () => openRoutinePage(r.id);
+    const chevron = document.createElement('span');
+    chevron.className = 'setting-value';
+    chevron.style.minWidth = '0';
+    chevron.textContent = '›';
     row.appendChild(label);
-    row.appendChild(makeButton('Charger', () => loadRoutine(r.id)));
-    row.appendChild(makeButton('✕', () => deleteRoutine(r.id)));
+    row.appendChild(chevron);
     box.appendChild(row);
   });
 }
@@ -220,6 +226,196 @@ function renderSequenceEditor() {
     row.appendChild(makeButton('✕', () => removeSequenceStep(i)));
     box.appendChild(row);
   });
+}
+
+// ── PAGE DE DÉTAIL D'UNE ROUTINE ──
+// S'ouvre en touchant le nom d'une routine : résume tout ce qu'elle contient
+// (objets et ordre, déclencheurs, réglages) et permet de la lancer directement.
+// Tout est construit avec textContent : les noms sont des textes saisis ou des
+// noms de fichiers importés, donc jamais sous confiance.
+const OPTION_LABELS = {
+  parallax: 'Parallaxe',
+  vibration: 'Vibration',
+  sound: 'Son',
+  wakelock: 'Écran toujours allumé',
+  repeat: 'Mode répétition',
+  zoomLock: 'Verrouiller le zoom'
+};
+
+function findObject(id) {
+  if (id === null || id === undefined) return null;
+  return state.objects.find(o => String(o.id) === String(id)) || null;
+}
+
+// Titre de section + bloc sombre, renvoie le bloc où ajouter des lignes
+function makeSection(box, title) {
+  const t = document.createElement('p');
+  t.className = 'section-title';
+  t.style.marginTop = '18px';
+  t.textContent = title;
+  box.appendChild(t);
+  const block = document.createElement('div');
+  block.className = 'settings-block';
+  box.appendChild(block);
+  return block;
+}
+
+// Ligne « libellé ........ valeur »
+function infoRow(block, label, value) {
+  const row = document.createElement('div');
+  row.className = 'setting-row';
+  const l = document.createElement('span');
+  l.className = 'setting-label';
+  l.textContent = label;
+  const v = document.createElement('span');
+  v.className = 'setting-value';
+  v.style.minWidth = '0';
+  v.textContent = value;
+  row.appendChild(l);
+  row.appendChild(v);
+  block.appendChild(row);
+}
+
+// Ligne « libellé ........ miniature + nom de l'objet »
+function objectRow(block, label, obj, text) {
+  const row = document.createElement('div');
+  row.className = 'setting-row';
+  const l = document.createElement('span');
+  l.className = 'setting-label';
+  l.textContent = label;
+  const right = document.createElement('div');
+  right.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+  if (obj) {
+    const img = document.createElement('img');
+    img.src = obj.src;
+    img.alt = obj.name;
+    img.style.cssText = 'height:36px;width:26px;object-fit:contain;border-radius:3px;background:#1a1a1a;';
+    right.appendChild(img);
+  }
+  const name = document.createElement('span');
+  name.style.cssText = 'font-size:14px;color:#ccc;';
+  name.textContent = text;
+  right.appendChild(name);
+  row.appendChild(l);
+  row.appendChild(right);
+  block.appendChild(row);
+}
+
+function renderRoutinePage(r) {
+  const box = document.getElementById('routine-page-content');
+  if (!box) return;
+  box.innerHTML = '';
+  const cfg = r.config || {};
+  const seq = cfg.sequence || [];
+  const trig = cfg.triggers || {};
+  const settings = cfg.settings || {};
+  const defaultObj = findObject(cfg.selectedObject);
+
+  const title = document.createElement('h1');
+  title.style.cssText = 'font-size:26px;font-weight:700;margin-bottom:6px;';
+  title.textContent = r.name;
+  box.appendChild(title);
+  const sub = document.createElement('p');
+  sub.className = 'subtitle';
+  sub.style.marginBottom = '14px';
+  sub.textContent = seq.length
+    ? 'Suite de ' + seq.length + ' objet' + (seq.length > 1 ? 's' : '')
+    : 'Un objet par déclencheur';
+  box.appendChild(sub);
+
+  const go = document.createElement('button');
+  go.textContent = 'Lancer la routine ▶';
+  go.style.cssText = 'width:100%;padding:18px;background:#fff;color:#000;border:none;border-radius:14px;font-size:17px;font-weight:600;';
+  go.onclick = () => launchRoutine(r.id);
+  box.appendChild(go);
+
+  // Objets, dans l'ordre (si la routine a une suite)
+  if (seq.length) {
+    const block = makeSection(box, "Objets, dans l'ordre d'apparition");
+    seq.forEach((id, i) => {
+      const o = findObject(id);
+      objectRow(block, (i + 1) + '.', o, o ? o.name : 'Objet introuvable');
+    });
+    const note = document.createElement('p');
+    note.style.cssText = 'font-size:12px;color:#666;margin-top:10px;';
+    note.textContent = "À chaque apparition, l'objet suivant de la liste arrive ; après le dernier, on recommence au premier.";
+    block.appendChild(note);
+  }
+
+  // Déclencheurs (et l'objet de chacun s'il n'y a pas de suite)
+  const tblock = makeSection(box, seq.length ? 'Déclencheurs' : 'Déclencheurs et objets');
+  const keys = TRIGGER_ORDER.filter(k => k in trig);
+  keys.forEach(key => {
+    if (seq.length) {
+      infoRow(tblock, TRIGGER_LABELS[key], 'Objet suivant de la suite');
+    } else {
+      const assigned = findObject(trig[key]);
+      const obj = assigned || defaultObj;
+      const text = obj ? (assigned ? obj.name : obj.name + ' (objet sélectionné)') : 'Objet introuvable';
+      objectRow(tblock, TRIGGER_LABELS[key], obj, text);
+    }
+  });
+  if (!keys.length) infoRow(tblock, 'Aucun déclencheur', '—');
+
+  // Réglages
+  const sblock = makeSection(box, 'Réglages');
+  infoRow(sblock, 'Objet sélectionné', defaultObj ? defaultObj.name : 'Aucun');
+  infoRow(sblock, 'Taille', cfg.size != null ? cfg.size + ' %' : '—');
+  infoRow(sblock, "Vitesse d'apparition", cfg.speed != null ? cfg.speed + ' ms' : '—');
+  infoRow(sblock, 'Vitesse de sortie', cfg.exitSpeed != null ? cfg.exitSpeed + ' ms' : '—');
+  infoRow(sblock, 'Seuil de sortie', settings.exitThreshold != null ? settings.exitThreshold + ' %' : '—');
+  Object.keys(OPTION_LABELS).forEach(key => {
+    infoRow(sblock, OPTION_LABELS[key], settings[key] ? 'Activé' : 'Désactivé');
+  });
+  const wpNote = document.createElement('p');
+  wpNote.style.cssText = 'font-size:12px;color:#666;margin-top:10px;';
+  wpNote.textContent = "Le fond d'écran et le modèle de téléphone ne sont pas enregistrés dans la routine : ce sont ceux de l'appareil.";
+  sblock.appendChild(wpNote);
+
+  // Actions
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;gap:10px;margin:18px 0 30px;';
+  const edit = makeButton('Charger pour modifier', () => { loadRoutine(r.id); closeRoutinePage(); });
+  const del = makeButton('Supprimer', () => {
+    deleteRoutine(r.id);
+    if (!state.routines.some(x => x.id === r.id)) closeRoutinePage();
+  });
+  edit.style.flex = '1';
+  edit.style.padding = '12px';
+  del.style.flex = '1';
+  del.style.padding = '12px';
+  actions.appendChild(edit);
+  actions.appendChild(del);
+  box.appendChild(actions);
+}
+
+function openRoutinePage(id) {
+  const r = state.routines.find(x => x.id === id);
+  const page = document.getElementById('routine-page');
+  if (!r || !page) return;
+  renderRoutinePage(r);
+  page.style.display = 'block';
+  page.scrollTop = 0;
+}
+
+function closeRoutinePage() {
+  const page = document.getElementById('routine-page');
+  if (page) page.style.display = 'none';
+}
+
+// « Lancer la routine » : applique tous ses réglages, puis ouvre la page où on
+// fait le tour (même chose qu'un clic sur « Lancer la performance »).
+function launchRoutine(id) {
+  const r = state.routines.find(x => x.id === id);
+  if (!r) return;
+  loadRoutine(id);
+  closeRoutinePage();
+  // Routine sans objet sélectionné retrouvé : on prend le premier objet de la suite
+  if (!state.selectedObject) {
+    const first = findObject((r.config.sequence || [])[0]) || state.objects[0];
+    if (first) selectObject(first);
+  }
+  launch();
 }
 
 // ── DÉMARRAGE ──
