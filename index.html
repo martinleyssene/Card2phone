@@ -92,10 +92,6 @@
       <div class="toggle on" id="toggle-wakelock" onclick="toggleSetting(this)"></div>
     </div>
     <div class="setting-row">
-      <span class="setting-label">Mode répétition</span>
-      <div class="toggle" id="toggle-repeat" onclick="toggleSetting(this)"></div>
-    </div>
-    <div class="setting-row">
       <span class="setting-label">Mode hors ligne</span>
       <button id="offline-btn" onclick="prepareOffline()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Préparer</button>
     </div>
@@ -132,6 +128,17 @@
   <div class="settings-block">
     <p style="font-size:12px;color:#666;margin-bottom:10px;">Avec une suite, chaque apparition affiche l'objet suivant de la liste, dans l'ordre, puis on recommence au début. Elle remplace les objets choisis par déclencheur. Sans étape, rien ne change.</p>
     <div id="sequence-editor"></div>
+    <div class="setting-row" style="margin-top:10px">
+      <span class="setting-label" id="repeat-count-label">Répétitions par objet</span>
+      <button onclick="changeRepeatCount(-1)" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:15px">−</button>
+      <span class="setting-value" id="repeat-count-val" style="min-width:34px;text-align:center">1×</span>
+      <button onclick="changeRepeatCount(1)" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:15px">+</button>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">Répéter jusqu'à</span>
+      <button id="repeat-loop-btn" onclick="toggleRepeatUntil()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Nombre de fois</button>
+    </div>
+    <p style="font-size:11px;color:#666;margin:4px 0 0;">« Nombre de fois » : chaque objet apparaît ce nombre de fois de suite avant le suivant. « Un autre déclencheur » : l'objet réapparaît tant que tu utilises le même déclencheur, et l'objet suivant arrive dès que tu en utilises un autre. Dans les deux cas, la suite recommence au début après le dernier objet.</p>
     <button onclick="addSequenceStep()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Ajouter une étape</button>
   </div>
 

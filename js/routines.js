@@ -10,7 +10,7 @@ state.sequence = [];          // ids des objets de la suite (vide = pas de suite
 state.routines = [];          // [{ id, name, config }]
 state.activeRoutineId = null; // dernière routine chargée ou enregistrée
 
-const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'repeat', 'zoomLock'];
+const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'zoomLock'];
 const SMALL_BTN_STYLE = 'background:#222;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:13px';
 
 // ── STOCKAGE ──
@@ -74,12 +74,14 @@ function applyConfig(cfg) {
   }
   state.sequence = (cfg.sequence || []).map(String)
     .filter(id => state.objects.some(o => String(o.id) === id));
-  if (cfg.settings) state.settings = { ...state.settings, ...cfg.settings };
+  // Les routines anciennes n'ont pas les réglages de répétition : valeurs par défaut
+  if (cfg.settings) state.settings = { ...state.settings, repeatCount: 1, repeatUntil: 'count', ...cfg.settings };
   setSlider('size-slider', 'size-val', cfg.size, '%');
   setSlider('speed-slider', 'speed-val', cfg.speed, 'ms');
   setSlider('exit-speed-slider', 'exit-speed-val', cfg.exitSpeed, 'ms');
   setSlider('exit-threshold-slider', 'exit-threshold-val', state.settings.exitThreshold, '%');
   syncSettingsToggles();
+  updateRepeatUI();
   setupTriggerButtons();
   renderSequenceEditor();
   const found = cfg.selectedObject
@@ -228,6 +230,32 @@ function renderSequenceEditor() {
   });
 }
 
+// ── RÉPÉTITIONS DE LA SUITE ──
+function updateRepeatUI() {
+  const count = Math.max(1, parseInt(state.settings.repeatCount) || 1);
+  const val = document.getElementById('repeat-count-val');
+  if (val) val.textContent = count + '×';
+  const btn = document.getElementById('repeat-loop-btn');
+  const byTrigger = state.settings.repeatUntil === 'trigger';
+  if (btn) btn.textContent = byTrigger ? 'Un autre déclencheur' : 'Nombre de fois';
+  // Le nombre de répétitions ne sert qu'en mode « Nombre de fois »
+  const row = (val && val.parentElement) || null;
+  if (row) row.style.display = byTrigger ? 'none' : '';
+}
+
+function changeRepeatCount(delta) {
+  const cur = Math.max(1, parseInt(state.settings.repeatCount) || 1);
+  state.settings.repeatCount = Math.min(20, Math.max(1, cur + delta));
+  updateRepeatUI();
+  saveToStorage();
+}
+
+function toggleRepeatUntil() {
+  state.settings.repeatUntil = state.settings.repeatUntil === 'trigger' ? 'count' : 'trigger';
+  updateRepeatUI();
+  saveToStorage();
+}
+
 // ── PAGE DE DÉTAIL D'UNE ROUTINE ──
 // S'ouvre en touchant le nom d'une routine : résume tout ce qu'elle contient
 // (objets et ordre, déclencheurs, réglages) et permet de la lancer directement.
@@ -238,7 +266,6 @@ const OPTION_LABELS = {
   vibration: 'Vibration',
   sound: 'Son',
   wakelock: 'Écran toujours allumé',
-  repeat: 'Mode répétition',
   zoomLock: 'Verrouiller le zoom'
 };
 
@@ -340,6 +367,12 @@ function renderRoutinePage(r) {
     note.style.cssText = 'font-size:12px;color:#666;margin-top:10px;';
     note.textContent = "À chaque apparition, l'objet suivant de la liste arrive ; après le dernier, on recommence au premier.";
     block.appendChild(note);
+    if (settings.repeatUntil === 'trigger') {
+      infoRow(block, "Répéter jusqu'à", 'Un autre déclencheur');
+    } else {
+      const rc = Math.max(1, parseInt(settings.repeatCount) || 1);
+      infoRow(block, 'Répétitions par objet', rc + '×');
+    }
   }
 
   // Déclencheurs (et l'objet de chacun s'il n'y a pas de suite)
@@ -427,6 +460,7 @@ loadRoutines();
 // qui s'exécute d'abord : les objets importés sont alors déjà chargés.
 window.addEventListener('load', () => {
   syncSettingsToggles();
+  updateRepeatUI();
   renderRoutines();
   renderSequenceEditor();
 });

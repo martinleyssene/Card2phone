@@ -5,7 +5,9 @@
 let shownObjectId = null;
 let preloadedImages = [];
 let triggerCleanups = [];
-let sequenceIndex = 0; // prochaine étape de la suite d'objets (routine)
+let sequenceIndex = 0; // nombre d'apparitions de la suite d'objets (routine)
+let sequenceStep = 0;  // étape actuelle de la suite (mode « jusqu'à un autre déclencheur »)
+let lastSequenceTrigger = null; // dernier déclencheur utilisé pour la suite
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -34,12 +36,22 @@ function objectForTrigger(triggerId) {
 
 // Suite d'objets (routine) : à chaque apparition, l'objet suivant de la liste,
 // dans l'ordre, puis on recommence au début. Renvoie null s'il n'y a pas de suite.
-function nextSequenceObject() {
+// Deux façons de répéter un objet (réglage repeatUntil) :
+//  - 'count' : il apparaît « repeatCount » fois de suite avant de passer au suivant ;
+//  - 'trigger' : il réapparaît tant qu'on utilise le même déclencheur, et on passe
+//    au suivant dès qu'on en utilise un autre.
+function nextSequenceObject(triggerId) {
   const objs = (state.sequence || [])
     .map(id => state.objects.find(o => String(o.id) === String(id)))
     .filter(Boolean);
   if (!objs.length) return null;
-  const obj = objs[sequenceIndex % objs.length];
+  if (state.settings.repeatUntil === 'trigger') {
+    if (lastSequenceTrigger !== null && triggerId !== lastSequenceTrigger) sequenceStep++;
+    lastSequenceTrigger = triggerId;
+    return objs[sequenceStep % objs.length];
+  }
+  const count = Math.max(1, parseInt(state.settings.repeatCount) || 1);
+  const obj = objs[Math.floor(sequenceIndex / count) % objs.length];
   sequenceIndex++;
   return obj;
 }
@@ -138,7 +150,7 @@ function showObject(triggerId) {
   if (state.objectVisible) return;
   // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
   // ce n'est pas déjà le bon (ça garde le zoom fait au pincement sinon).
-  const obj = nextSequenceObject() || objectForTrigger(triggerId);
+  const obj = nextSequenceObject(triggerId) || objectForTrigger(triggerId);
   if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
   state.objectVisible = true;
   // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
@@ -239,6 +251,8 @@ function setupPerformanceTriggers() {
   triggerCleanups.forEach(fn => fn());
   triggerCleanups = [];
   preloadedImages = [];
+  sequenceStep = 0;
+  lastSequenceTrigger = null;
   sequenceIndex = 0; // la suite d'objets repart de la première étape à chaque lancement
   // Précharge aussi les objets de la suite (routine)
   (state.sequence || []).forEach(id => {
