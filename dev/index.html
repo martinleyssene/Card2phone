@@ -201,6 +201,12 @@
   </div>
 </div>
 
+<!-- PAGE DÉTAIL D'UNE ROUTINE -->
+<div id="routine-page" style="display:none;position:fixed;inset:0;background:#0a0a0a;z-index:200;overflow-y:auto;padding:calc(env(safe-area-inset-top, 0px) + 20px) 20px 30px;">
+  <button onclick="closeRoutinePage()" style="background:#222;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-size:14px;margin-bottom:16px">‹ Retour</button>
+  <div id="routine-page-content"></div>
+</div>
+
 <input type="file" id="import-input" accept="image/*" multiple style="display:none" onchange="handleImport(this)">
 
 <script src="js/state.js"></script>
