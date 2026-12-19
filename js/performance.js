@@ -5,6 +5,7 @@
 let shownObjectId = null;
 let preloadedImages = [];
 let triggerCleanups = [];
+let sequenceIndex = 0; // prochaine étape de la suite d'objets (routine)
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -29,6 +30,18 @@ function objectForTrigger(triggerId) {
     if (found) return found;
   }
   return state.selectedObject;
+}
+
+// Suite d'objets (routine) : à chaque apparition, l'objet suivant de la liste,
+// dans l'ordre, puis on recommence au début. Renvoie null s'il n'y a pas de suite.
+function nextSequenceObject() {
+  const objs = (state.sequence || [])
+    .map(id => state.objects.find(o => String(o.id) === String(id)))
+    .filter(Boolean);
+  if (!objs.length) return null;
+  const obj = objs[sequenceIndex % objs.length];
+  sequenceIndex++;
+  return obj;
 }
 
 async function launch() {
@@ -125,7 +138,7 @@ function showObject(triggerId) {
   if (state.objectVisible) return;
   // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
   // ce n'est pas déjà le bon (ça garde le zoom fait au pincement sinon).
-  const obj = objectForTrigger(triggerId);
+  const obj = nextSequenceObject() || objectForTrigger(triggerId);
   if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
   state.objectVisible = true;
   // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
@@ -226,6 +239,16 @@ function setupPerformanceTriggers() {
   triggerCleanups.forEach(fn => fn());
   triggerCleanups = [];
   preloadedImages = [];
+  sequenceIndex = 0; // la suite d'objets repart de la première étape à chaque lancement
+  // Précharge aussi les objets de la suite (routine)
+  (state.sequence || []).forEach(id => {
+    const o = state.objects.find(x => String(x.id) === String(id));
+    if (o) {
+      const im = new Image();
+      im.src = o.src;
+      preloadedImages.push(im);
+    }
+  });
 
   const active = Object.assign({}, state.triggers);
   // Sécurité : si aucun déclencheur ne peut marcher (ex. seulement le shake sans

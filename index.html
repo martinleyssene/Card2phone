@@ -15,6 +15,12 @@
   <h1>MagicPhone</h1>
   <p class="subtitle">Configure ton tour avant de performer</p>
 
+  <p class="section-title">Routines</p>
+  <div class="settings-block">
+    <div id="routine-list"></div>
+    <button onclick="saveRoutine()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Enregistrer les réglages actuels comme routine</button>
+  </div>
+
   <p class="section-title">Objet à faire apparaître</p>
   <div class="objects-grid" id="objects-grid">
     <div class="object-item add-btn" onclick="importObject()">+</div>
@@ -122,6 +128,13 @@
     <div id="trigger-objects"></div>
   </div>
 
+  <p class="section-title">Suite d'objets (optionnel)</p>
+  <div class="settings-block">
+    <p style="font-size:12px;color:#666;margin-bottom:10px;">Avec une suite, chaque apparition affiche l'objet suivant de la liste, dans l'ordre, puis on recommence au début. Elle remplace les objets choisis par déclencheur. Sans étape, rien ne change.</p>
+    <div id="sequence-editor"></div>
+    <button onclick="addSequenceStep()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Ajouter une étape</button>
+  </div>
+
   <p class="section-title">Fonds d'écran (optionnel)</p>
   <div class="settings-block">
     <div class="setting-row">
@@ -198,6 +211,7 @@
 <script src="js/performance.js"></script>
 <script src="js/interactions.js"></script>
 <script src="js/offline.js"></script>
+<script src="js/routines.js"></script>
 
 </body>
 </html>
