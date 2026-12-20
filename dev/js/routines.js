@@ -3,15 +3,31 @@
 // déclencheurs, suite d'objets, taille, vitesses, options) qu'on nomme et
 // qu'on recharge en un tap. Elle retient les objets par leur identifiant, sans
 // recopier les images (ça saturerait vite le stockage du téléphone).
-// Elle peut aussi contenir une « suite d'objets » : à chaque apparition, c'est
-// l'objet suivant de la liste qui apparaît, dans l'ordre.
+// Elle peut aussi contenir une « suite d'objets » : une liste d'étapes, chacune
+// avec son objet et son propre nombre de répétitions. Tout se crée et se modifie
+// dans la page de la routine (menu Routines).
 
-state.sequence = [];          // ids des objets de la suite (vide = pas de suite)
+state.sequence = [];          // étapes { id, count } de la routine lancée (vide = pas de suite)
 state.routines = [];          // [{ id, name, config }]
 state.activeRoutineId = null; // dernière routine chargée ou enregistrée
 
 const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'zoomLock'];
 const SMALL_BTN_STYLE = 'background:#222;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:13px';
+const SELECT_STYLE = 'background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;';
+
+// Une étape = { id: objet, count: nombre de fois de suite (1 à 99) ou 'trigger' }.
+// 'trigger' = l'objet réapparaît jusqu'à ce qu'on utilise un autre déclencheur.
+// Accepte aussi l'ancien format (simple liste d'ids = 1 fois chacun).
+function normalizeSteps(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.map(s => {
+    if (s && typeof s === 'object') {
+      const c = s.count === 'trigger' ? 'trigger' : Math.min(99, Math.max(1, parseInt(s.count) || 1));
+      return { id: String(s.id), count: c };
+    }
+    return { id: String(s), count: 1 };
+  });
+}
 
 // ── STOCKAGE ──
 function saveRoutines() {
@@ -29,8 +45,9 @@ function loadRoutines() {
   try {
     const r = JSON.parse(localStorage.getItem('mp_routines') || '[]');
     if (Array.isArray(r)) state.routines = r.filter(x => x && typeof x.name === 'string' && x.config);
+    state.routines.forEach(x => { x.config.sequence = normalizeSteps(x.config.sequence); });
     const s = JSON.parse(localStorage.getItem('mp_sequence') || '[]');
-    if (Array.isArray(s)) state.sequence = s.map(String);
+    state.sequence = normalizeSteps(s);
     state.activeRoutineId = localStorage.getItem('mp_active_routine') || null;
   } catch (e) {}
 }
@@ -58,8 +75,9 @@ function setSlider(sliderId, labelId, value, suffix) {
 function currentConfig() {
   return {
     triggers: JSON.parse(JSON.stringify(state.triggers)),
-    sequence: state.sequence.slice(),
-    selectedObject: state.selectedObject ? String(state.selectedObject.id) : null,
+    sequence: JSON.parse(JSON.stringify(state.sequence)),
+    selectedObject: state.selectedObject ? String(state.selectedObject.id)
+      : (state.objects[0] ? String(state.objects[0].id) : null),
     size: document.getElementById('size-slider').value,
     speed: document.getElementById('speed-slider').value,
     exitSpeed: document.getElementById('exit-speed-slider').value,
@@ -72,18 +90,15 @@ function applyConfig(cfg) {
   if (cfg.triggers && typeof cfg.triggers === 'object' && Object.keys(cfg.triggers).length) {
     state.triggers = JSON.parse(JSON.stringify(cfg.triggers));
   }
-  state.sequence = (cfg.sequence || []).map(String)
-    .filter(id => state.objects.some(o => String(o.id) === id));
-  // Les routines anciennes n'ont pas les réglages de répétition : valeurs par défaut
-  if (cfg.settings) state.settings = { ...state.settings, repeatCount: 1, repeatUntil: 'count', ...cfg.settings };
+  state.sequence = normalizeSteps(cfg.sequence)
+    .filter(s => state.objects.some(o => String(o.id) === s.id));
+  if (cfg.settings) state.settings = { ...state.settings, ...cfg.settings };
   setSlider('size-slider', 'size-val', cfg.size, '%');
   setSlider('speed-slider', 'speed-val', cfg.speed, 'ms');
   setSlider('exit-speed-slider', 'exit-speed-val', cfg.exitSpeed, 'ms');
   setSlider('exit-threshold-slider', 'exit-threshold-val', state.settings.exitThreshold, '%');
   syncSettingsToggles();
-  updateRepeatUI();
   setupTriggerButtons();
-  renderSequenceEditor();
   const found = cfg.selectedObject
     ? state.objects.find(o => String(o.id) === String(cfg.selectedObject))
     : null;
@@ -93,33 +108,30 @@ function applyConfig(cfg) {
 }
 
 // ── ROUTINES : ACTIONS ──
-function saveRoutine() {
-  const active = state.routines.find(r => r.id === state.activeRoutineId);
-  const name = (prompt('Nom de la routine :', active ? active.name : '') || '').trim().slice(0, 40);
-  if (!name) return;
-  const existing = state.routines.find(r => r.name.toLowerCase() === name.toLowerCase());
-  if (existing && !confirm('Remplacer la routine « ' + existing.name + ' » par les réglages actuels ?')) return;
+// Nouvelle routine : réglages actuels de l'appli, sans suite d'objets. Elle s'ouvre
+// aussitôt dans la page de la routine pour la compléter.
+function createRoutine() {
+  let n = state.routines.length + 1;
+  let name = 'Routine ' + n;
+  while (state.routines.some(r => r.name === name)) { n++; name = 'Routine ' + n; }
   const config = currentConfig();
-  if (existing) {
-    existing.name = name;
-    existing.config = config;
-    state.activeRoutineId = existing.id;
-  } else {
-    const r = { id: 'r' + Date.now(), name: name, config: config };
-    state.routines.push(r);
-    state.activeRoutineId = r.id;
-  }
+  config.sequence = [];
+  const r = { id: 'r' + Date.now(), name: name, config: config };
+  state.routines.push(r);
   saveRoutines();
   renderRoutines();
+  openRoutinePage(r.id);
 }
 
-function loadRoutine(id) {
-  const r = state.routines.find(x => x.id === id);
-  if (!r) return;
-  applyConfig(r.config);
-  state.activeRoutineId = id;
+// Lancement « normal » (bouton du bas) : pas de suite d'objets, ce sont les
+// réglages de la page qui comptent.
+function launchManual() {
+  state.sequence = [];
+  saveSequence();
+  state.activeRoutineId = null;
   saveRoutines();
   renderRoutines();
+  launch();
 }
 
 function deleteRoutine(id) {
@@ -148,7 +160,7 @@ function renderRoutines() {
   if (!state.routines.length) {
     const p = document.createElement('p');
     p.style.cssText = 'font-size:12px;color:#666;margin-bottom:10px;';
-    p.textContent = "Aucune routine pour l'instant. Règle ton tour plus bas, puis enregistre-le ici.";
+    p.textContent = "Aucune routine pour l'instant. Touche « + Nouvelle routine » pour en créer une.";
     box.appendChild(p);
     return;
   }
@@ -171,94 +183,10 @@ function renderRoutines() {
   });
 }
 
-// ── SUITE D'OBJETS ──
-function addSequenceStep() {
-  const first = state.selectedObject || state.objects[0];
-  if (!first) return;
-  state.sequence.push(String(first.id));
-  saveSequence();
-  renderSequenceEditor();
-}
-
-function moveSequenceStep(i, delta) {
-  const j = i + delta;
-  if (j < 0 || j >= state.sequence.length) return;
-  const tmp = state.sequence[i];
-  state.sequence[i] = state.sequence[j];
-  state.sequence[j] = tmp;
-  saveSequence();
-  renderSequenceEditor();
-}
-
-function removeSequenceStep(i) {
-  state.sequence.splice(i, 1);
-  saveSequence();
-  renderSequenceEditor();
-}
-
-function renderSequenceEditor() {
-  const box = document.getElementById('sequence-editor');
-  if (!box) return;
-  box.innerHTML = '';
-  state.sequence.forEach((id, i) => {
-    const row = document.createElement('div');
-    row.className = 'setting-row';
-    const num = document.createElement('span');
-    num.className = 'setting-value';
-    num.style.cssText = 'min-width:24px;text-align:left;';
-    num.textContent = (i + 1) + '.';
-    const sel = document.createElement('select');
-    sel.style.cssText = 'background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;flex:1;min-width:0;';
-    state.objects.forEach(o => {
-      const opt = document.createElement('option');
-      opt.value = String(o.id);
-      opt.textContent = o.name; // textContent : le nom vient d'un fichier importé
-      sel.appendChild(opt);
-    });
-    sel.value = String(id);
-    sel.onchange = () => { state.sequence[i] = sel.value; saveSequence(); };
-    row.appendChild(num);
-    row.appendChild(sel);
-    const up = makeButton('↑', () => moveSequenceStep(i, -1));
-    const down = makeButton('↓', () => moveSequenceStep(i, 1));
-    if (i === 0) up.style.opacity = '0.3';
-    if (i === state.sequence.length - 1) down.style.opacity = '0.3';
-    row.appendChild(up);
-    row.appendChild(down);
-    row.appendChild(makeButton('✕', () => removeSequenceStep(i)));
-    box.appendChild(row);
-  });
-}
-
-// ── RÉPÉTITIONS DE LA SUITE ──
-function updateRepeatUI() {
-  const count = Math.max(1, parseInt(state.settings.repeatCount) || 1);
-  const val = document.getElementById('repeat-count-val');
-  if (val) val.textContent = count + '×';
-  const btn = document.getElementById('repeat-loop-btn');
-  const byTrigger = state.settings.repeatUntil === 'trigger';
-  if (btn) btn.textContent = byTrigger ? 'Un autre déclencheur' : 'Nombre de fois';
-  // Le nombre de répétitions ne sert qu'en mode « Nombre de fois »
-  const row = (val && val.parentElement) || null;
-  if (row) row.style.display = byTrigger ? 'none' : '';
-}
-
-function changeRepeatCount(delta) {
-  const cur = Math.max(1, parseInt(state.settings.repeatCount) || 1);
-  state.settings.repeatCount = Math.min(20, Math.max(1, cur + delta));
-  updateRepeatUI();
-  saveToStorage();
-}
-
-function toggleRepeatUntil() {
-  state.settings.repeatUntil = state.settings.repeatUntil === 'trigger' ? 'count' : 'trigger';
-  updateRepeatUI();
-  saveToStorage();
-}
-
-// ── PAGE DE DÉTAIL D'UNE ROUTINE ──
-// S'ouvre en touchant le nom d'une routine : résume tout ce qu'elle contient
-// (objets et ordre, déclencheurs, réglages) et permet de la lancer directement.
+// ── PAGE D'UNE ROUTINE (création et modification) ──
+// S'ouvre en touchant le nom d'une routine ou « + Nouvelle routine ». On y change
+// le nom, les étapes (objet + répétitions de chacune), les déclencheurs, et on la
+// lance. Chaque modification est enregistrée tout de suite.
 // Tout est construit avec textContent : les noms sont des textes saisis ou des
 // noms de fichiers importés, donc jamais sous confiance.
 const OPTION_LABELS = {
@@ -303,51 +231,73 @@ function infoRow(block, label, value) {
   block.appendChild(row);
 }
 
-// Ligne « libellé ........ miniature + nom de l'objet »
-function objectRow(block, label, obj, text) {
-  const row = document.createElement('div');
-  row.className = 'setting-row';
-  const l = document.createElement('span');
-  l.className = 'setting-label';
-  l.textContent = label;
-  const right = document.createElement('div');
-  right.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
-  if (obj) {
-    const img = document.createElement('img');
-    img.src = obj.src;
-    img.alt = obj.name;
-    img.style.cssText = 'height:36px;width:26px;object-fit:contain;border-radius:3px;background:#1a1a1a;';
-    right.appendChild(img);
+// Liste déroulante d'objets. defaultLabel : si fourni, ajoute un choix vide (« … »).
+// Les noms sont mis avec textContent : ils viennent de fichiers importés.
+function objectSelect(value, defaultLabel, onchange) {
+  const sel = document.createElement('select');
+  sel.style.cssText = SELECT_STYLE + 'flex:1;min-width:0;';
+  if (defaultLabel) {
+    const def = document.createElement('option');
+    def.value = '';
+    def.textContent = defaultLabel;
+    sel.appendChild(def);
   }
-  const name = document.createElement('span');
-  name.style.cssText = 'font-size:14px;color:#ccc;';
-  name.textContent = text;
-  right.appendChild(name);
-  row.appendChild(l);
-  row.appendChild(right);
-  block.appendChild(row);
+  state.objects.forEach(o => {
+    const opt = document.createElement('option');
+    opt.value = String(o.id);
+    opt.textContent = o.name;
+    sel.appendChild(opt);
+  });
+  const v = (value === null || value === undefined) ? '' : String(value);
+  if (v !== '' && !findObject(v)) {
+    const missing = document.createElement('option');
+    missing.value = v;
+    missing.textContent = 'Objet introuvable';
+    sel.appendChild(missing);
+  }
+  sel.value = v;
+  sel.onchange = () => onchange(sel.value);
+  return sel;
+}
+
+function smallNote(parent, text) {
+  const p = document.createElement('p');
+  p.style.cssText = 'font-size:12px;color:#666;margin:10px 0 0;';
+  p.textContent = text;
+  parent.appendChild(p);
 }
 
 function renderRoutinePage(r) {
   const box = document.getElementById('routine-page-content');
+  const page = document.getElementById('routine-page');
   if (!box) return;
+  const scroll = page ? page.scrollTop : 0;
   box.innerHTML = '';
-  const cfg = r.config || {};
-  const seq = cfg.sequence || [];
-  const trig = cfg.triggers || {};
-  const settings = cfg.settings || {};
-  const defaultObj = findObject(cfg.selectedObject);
+  const cfg = r.config;
+  cfg.triggers = cfg.triggers || {};
+  cfg.sequence = normalizeSteps(cfg.sequence);
+  cfg.settings = cfg.settings || {};
+  const steps = cfg.sequence;
+  // Après chaque modification : enregistre et redessine la page
+  const refresh = () => { saveRoutines(); renderRoutines(); renderRoutinePage(r); };
 
-  const title = document.createElement('h1');
-  title.style.cssText = 'font-size:26px;font-weight:700;margin-bottom:6px;';
-  title.textContent = r.name;
-  box.appendChild(title);
+  // Nom (modifiable)
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 40;
+  nameInput.value = r.name;
+  nameInput.style.cssText = 'width:100%;box-sizing:border-box;background:#111;color:#fff;border:1px solid #333;border-radius:10px;padding:12px;font-size:20px;font-weight:700;margin-bottom:6px;';
+  nameInput.onchange = () => {
+    const v = nameInput.value.trim().slice(0, 40);
+    if (v) { r.name = v; saveRoutines(); renderRoutines(); } else { nameInput.value = r.name; }
+  };
+  box.appendChild(nameInput);
   const sub = document.createElement('p');
   sub.className = 'subtitle';
   sub.style.marginBottom = '14px';
-  sub.textContent = seq.length
-    ? 'Suite de ' + seq.length + ' objet' + (seq.length > 1 ? 's' : '')
-    : 'Un objet par déclencheur';
+  sub.textContent = steps.length
+    ? 'Suite de ' + steps.length + ' étape' + (steps.length > 1 ? 's' : '')
+    : 'Sans suite : un objet par déclencheur';
   box.appendChild(sub);
 
   const go = document.createElement('button');
@@ -356,70 +306,166 @@ function renderRoutinePage(r) {
   go.onclick = () => launchRoutine(r.id);
   box.appendChild(go);
 
-  // Objets, dans l'ordre (si la routine a une suite)
-  if (seq.length) {
-    const block = makeSection(box, "Objets, dans l'ordre d'apparition");
-    seq.forEach((id, i) => {
-      const o = findObject(id);
-      objectRow(block, (i + 1) + '.', o, o ? o.name : 'Objet introuvable');
-    });
-    const note = document.createElement('p');
-    note.style.cssText = 'font-size:12px;color:#666;margin-top:10px;';
-    note.textContent = "À chaque apparition, l'objet suivant de la liste arrive ; après le dernier, on recommence au premier.";
-    block.appendChild(note);
-    if (settings.repeatUntil === 'trigger') {
-      infoRow(block, "Répéter jusqu'à", 'Un autre déclencheur');
-    } else {
-      const rc = Math.max(1, parseInt(settings.repeatCount) || 1);
-      infoRow(block, 'Répétitions par objet', rc + '×');
+  // ── Étapes : objet + répétitions propres à chacune ──
+  const sblock = makeSection(box, "Objets, dans l'ordre d'apparition");
+  steps.forEach((step, i) => {
+    const card = document.createElement('div');
+    card.style.cssText = 'padding:10px 0;border-bottom:1px solid #222;';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;align-items:center;gap:6px;';
+    const num = document.createElement('span');
+    num.className = 'setting-value';
+    num.style.cssText = 'min-width:24px;text-align:left;';
+    num.textContent = (i + 1) + '.';
+    top.appendChild(num);
+    const obj = findObject(step.id);
+    if (obj) {
+      const img = document.createElement('img');
+      img.src = obj.src;
+      img.alt = obj.name;
+      img.style.cssText = 'height:36px;width:26px;object-fit:contain;border-radius:3px;background:#1a1a1a;';
+      top.appendChild(img);
     }
+    top.appendChild(objectSelect(step.id, null, v => { step.id = v; refresh(); }));
+    const up = makeButton('↑', () => {
+      if (i === 0) return;
+      [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]];
+      refresh();
+    });
+    const down = makeButton('↓', () => {
+      if (i === steps.length - 1) return;
+      [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]];
+      refresh();
+    });
+    if (i === 0) up.style.opacity = '0.3';
+    if (i === steps.length - 1) down.style.opacity = '0.3';
+    top.appendChild(up);
+    top.appendChild(down);
+    top.appendChild(makeButton('✕', () => { steps.splice(i, 1); refresh(); }));
+    card.appendChild(top);
+
+    // Répétitions de CETTE étape
+    const rep = document.createElement('div');
+    rep.style.cssText = 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;padding-left:30px;';
+    const byTrigger = step.count === 'trigger';
+    if (!byTrigger) {
+      const lab = document.createElement('span');
+      lab.style.cssText = 'font-size:13px;color:#999;';
+      lab.textContent = 'Répéter';
+      const minus = makeButton('−', () => { if (step.count > 1) { step.count--; refresh(); } });
+      const val = document.createElement('span');
+      val.style.cssText = 'min-width:34px;text-align:center;font-size:15px;color:#fff;';
+      val.textContent = step.count + '×';
+      const plus = makeButton('+', () => { if (step.count < 99) { step.count++; refresh(); } });
+      rep.appendChild(lab);
+      rep.appendChild(minus);
+      rep.appendChild(val);
+      rep.appendChild(plus);
+    }
+    const until = makeButton("Jusqu'à un autre déclencheur", () => {
+      step.count = byTrigger ? 1 : 'trigger';
+      refresh();
+    });
+    if (byTrigger) until.style.cssText = SMALL_BTN_STYLE + ';background:#fff;color:#000;font-weight:600;';
+    rep.appendChild(until);
+    card.appendChild(rep);
+    sblock.appendChild(card);
+  });
+  const add = makeButton('+ Ajouter une étape', () => {
+    const last = steps[steps.length - 1];
+    const first = (last && last.id) || cfg.selectedObject || (state.objects[0] && state.objects[0].id);
+    if (first === undefined || first === null) return;
+    steps.push({ id: String(first), count: 1 });
+    refresh();
+  });
+  add.style.cssText = 'width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:10px;';
+  sblock.appendChild(add);
+  smallNote(sblock, steps.length
+    ? "Chaque apparition compte pour une répétition : avec « 3× », l'objet apparaît 3 fois de suite, puis l'étape suivante arrive. Avec « Jusqu'à un autre déclencheur », il réapparaît tant que tu utilises le même déclencheur, et l'étape suivante arrive dès que tu en utilises un autre. Après la dernière étape, on recommence à la première."
+    : "Sans étape, chaque déclencheur fait apparaître l'objet choisi plus bas. Ajoute des étapes pour enchaîner plusieurs objets.");
+
+  // ── Déclencheurs ──
+  const tblock = makeSection(box, 'Déclencheurs');
+  const chips = document.createElement('div');
+  chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
+  TRIGGER_ORDER.forEach(key => {
+    const on = key in cfg.triggers;
+    const chip = makeButton(TRIGGER_LABELS[key], () => {
+      if (key in cfg.triggers) {
+        if (Object.keys(cfg.triggers).length <= 1) { alert('Garde au moins un déclencheur actif.'); return; }
+        delete cfg.triggers[key];
+      } else {
+        cfg.triggers[key] = null;
+        if (key === 'shake' && !state.sensorPermission) requestSensorPermissions();
+      }
+      refresh();
+    });
+    chip.style.padding = '8px 12px';
+    if (on) chip.style.cssText = SMALL_BTN_STYLE + ';padding:8px 12px;background:#fff;color:#000;font-weight:600;';
+    chips.appendChild(chip);
+  });
+  tblock.appendChild(chips);
+  if (!steps.length) {
+    // Sans suite : l'objet de chaque déclencheur (ou l'objet par défaut)
+    const defRow = document.createElement('div');
+    defRow.className = 'setting-row';
+    defRow.style.marginTop = '10px';
+    const defLabel = document.createElement('span');
+    defLabel.className = 'setting-label';
+    defLabel.textContent = 'Objet par défaut';
+    defRow.appendChild(defLabel);
+    defRow.appendChild(objectSelect(cfg.selectedObject, null, v => { cfg.selectedObject = v; saveRoutines(); }));
+    tblock.appendChild(defRow);
+    TRIGGER_ORDER.filter(k => k in cfg.triggers).forEach(key => {
+      const row = document.createElement('div');
+      row.className = 'setting-row';
+      const l = document.createElement('span');
+      l.className = 'setting-label';
+      l.textContent = TRIGGER_LABELS[key];
+      row.appendChild(l);
+      row.appendChild(objectSelect(cfg.triggers[key], 'Objet par défaut', v => {
+        cfg.triggers[key] = v === '' ? null : v;
+        saveRoutines();
+      }));
+      tblock.appendChild(row);
+    });
+  } else {
+    smallNote(tblock, "Avec une suite, tous les déclencheurs actifs font avancer la même suite.");
   }
 
-  // Déclencheurs (et l'objet de chacun s'il n'y a pas de suite)
-  const tblock = makeSection(box, seq.length ? 'Déclencheurs' : 'Déclencheurs et objets');
-  const keys = TRIGGER_ORDER.filter(k => k in trig);
-  keys.forEach(key => {
-    if (seq.length) {
-      infoRow(tblock, TRIGGER_LABELS[key], 'Objet suivant de la suite');
-    } else {
-      const assigned = findObject(trig[key]);
-      const obj = assigned || defaultObj;
-      const text = obj ? (assigned ? obj.name : obj.name + ' (objet sélectionné)') : 'Objet introuvable';
-      objectRow(tblock, TRIGGER_LABELS[key], obj, text);
-    }
-  });
-  if (!keys.length) infoRow(tblock, 'Aucun déclencheur', '—');
-
-  // Réglages
-  const sblock = makeSection(box, 'Réglages');
-  infoRow(sblock, 'Objet sélectionné', defaultObj ? defaultObj.name : 'Aucun');
-  infoRow(sblock, 'Taille', cfg.size != null ? cfg.size + ' %' : '—');
-  infoRow(sblock, "Vitesse d'apparition", cfg.speed != null ? cfg.speed + ' ms' : '—');
-  infoRow(sblock, 'Vitesse de sortie', cfg.exitSpeed != null ? cfg.exitSpeed + ' ms' : '—');
-  infoRow(sblock, 'Seuil de sortie', settings.exitThreshold != null ? settings.exitThreshold + ' %' : '—');
+  // ── Réglages (copiés depuis ceux de l'appli) ──
+  const gblock = makeSection(box, 'Réglages');
+  const settings = cfg.settings;
+  infoRow(gblock, 'Taille', cfg.size != null ? cfg.size + ' %' : '—');
+  infoRow(gblock, "Vitesse d'apparition", cfg.speed != null ? cfg.speed + ' ms' : '—');
+  infoRow(gblock, 'Vitesse de sortie', cfg.exitSpeed != null ? cfg.exitSpeed + ' ms' : '—');
+  infoRow(gblock, 'Seuil de sortie', settings.exitThreshold != null ? settings.exitThreshold + ' %' : '—');
   Object.keys(OPTION_LABELS).forEach(key => {
-    infoRow(sblock, OPTION_LABELS[key], settings[key] ? 'Activé' : 'Désactivé');
+    infoRow(gblock, OPTION_LABELS[key], settings[key] ? 'Activé' : 'Désactivé');
   });
-  const wpNote = document.createElement('p');
-  wpNote.style.cssText = 'font-size:12px;color:#666;margin-top:10px;';
-  wpNote.textContent = "Le fond d'écran et le modèle de téléphone ne sont pas enregistrés dans la routine : ce sont ceux de l'appareil.";
-  sblock.appendChild(wpNote);
+  const sync = makeButton("Reprendre les réglages actuels de l'appli", () => {
+    if (!confirm("Remplacer la taille, les vitesses et les options de cette routine par ceux de l'appli ?")) return;
+    const cur = currentConfig();
+    cfg.size = cur.size;
+    cfg.speed = cur.speed;
+    cfg.exitSpeed = cur.exitSpeed;
+    cfg.settings = cur.settings;
+    refresh();
+  });
+  sync.style.cssText = 'width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:10px;';
+  gblock.appendChild(sync);
+  smallNote(gblock, "Pour changer ces réglages : règle-les dans l'appli (page principale), puis touche ce bouton. Le fond d'écran et le modèle de téléphone ne sont pas enregistrés dans la routine : ce sont ceux de l'appareil.");
 
-  // Actions
-  const actions = document.createElement('div');
-  actions.style.cssText = 'display:flex;gap:10px;margin:18px 0 30px;';
-  const edit = makeButton('Charger pour modifier', () => { loadRoutine(r.id); closeRoutinePage(); });
-  const del = makeButton('Supprimer', () => {
+  // ── Supprimer ──
+  const del = makeButton('Supprimer cette routine', () => {
     deleteRoutine(r.id);
     if (!state.routines.some(x => x.id === r.id)) closeRoutinePage();
   });
-  edit.style.flex = '1';
-  edit.style.padding = '12px';
-  del.style.flex = '1';
-  del.style.padding = '12px';
-  actions.appendChild(edit);
-  actions.appendChild(del);
-  box.appendChild(actions);
+  del.style.cssText = 'width:100%;padding:12px;background:#2a1414;color:#ff6b6b;border:none;border-radius:10px;font-size:14px;margin:22px 0 30px;';
+  box.appendChild(del);
+
+  if (page) page.scrollTop = scroll;
 }
 
 function openRoutinePage(id) {
@@ -441,11 +487,15 @@ function closeRoutinePage() {
 function launchRoutine(id) {
   const r = state.routines.find(x => x.id === id);
   if (!r) return;
-  loadRoutine(id);
+  applyConfig(r.config);
+  state.activeRoutineId = id;
+  saveRoutines();
+  renderRoutines();
   closeRoutinePage();
-  // Routine sans objet sélectionné retrouvé : on prend le premier objet de la suite
+  // Pas d'objet sélectionné retrouvé : on prend le premier objet de la suite
   if (!state.selectedObject) {
-    const first = findObject((r.config.sequence || [])[0]) || state.objects[0];
+    const firstStep = state.sequence[0];
+    const first = (firstStep && findObject(firstStep.id)) || state.objects[0];
     if (first) selectObject(first);
   }
   launch();
@@ -460,7 +510,5 @@ loadRoutines();
 // qui s'exécute d'abord : les objets importés sont alors déjà chargés.
 window.addEventListener('load', () => {
   syncSettingsToggles();
-  updateRepeatUI();
   renderRoutines();
-  renderSequenceEditor();
 });

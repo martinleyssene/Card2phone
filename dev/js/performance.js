@@ -5,9 +5,9 @@
 let shownObjectId = null;
 let preloadedImages = [];
 let triggerCleanups = [];
-let sequenceIndex = 0; // nombre d'apparitions de la suite d'objets (routine)
-let sequenceStep = 0;  // étape actuelle de la suite (mode « jusqu'à un autre déclencheur »)
-let lastSequenceTrigger = null; // dernier déclencheur utilisé pour la suite
+let seqStepIdx = 0;          // étape actuelle de la suite d'objets (routine)
+let seqStepUses = 0;         // nombre d'apparitions de l'étape actuelle
+let seqLastTrigger = null;   // dernier déclencheur utilisé pour la suite
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -34,26 +34,33 @@ function objectForTrigger(triggerId) {
   return state.selectedObject;
 }
 
-// Suite d'objets (routine) : à chaque apparition, l'objet suivant de la liste,
-// dans l'ordre, puis on recommence au début. Renvoie null s'il n'y a pas de suite.
-// Deux façons de répéter un objet (réglage repeatUntil) :
-//  - 'count' : il apparaît « repeatCount » fois de suite avant de passer au suivant ;
-//  - 'trigger' : il réapparaît tant qu'on utilise le même déclencheur, et on passe
-//    au suivant dès qu'on en utilise un autre.
+// Suite d'objets (routine) : liste d'étapes { id, count }, dans l'ordre, puis on
+// recommence au début. Renvoie null s'il n'y a pas de suite. Chaque étape a sa
+// propre répétition :
+//  - count = un nombre : l'objet apparaît ce nombre de fois de suite, puis on passe
+//    à l'étape suivante ;
+//  - count = 'trigger' : il réapparaît tant qu'on utilise le même déclencheur, et
+//    on passe à l'étape suivante dès qu'on en utilise un autre.
 function nextSequenceObject(triggerId) {
-  const objs = (state.sequence || [])
-    .map(id => state.objects.find(o => String(o.id) === String(id)))
-    .filter(Boolean);
-  if (!objs.length) return null;
-  if (state.settings.repeatUntil === 'trigger') {
-    if (lastSequenceTrigger !== null && triggerId !== lastSequenceTrigger) sequenceStep++;
-    lastSequenceTrigger = triggerId;
-    return objs[sequenceStep % objs.length];
+  const steps = (state.sequence || [])
+    .map(s => ({ obj: state.objects.find(o => String(o.id) === String(s.id)), count: s.count }))
+    .filter(s => s.obj);
+  if (!steps.length) return null;
+  if (seqStepIdx >= steps.length) seqStepIdx = 0;
+  let cur = steps[seqStepIdx];
+  if (seqStepUses > 0) {
+    const done = cur.count === 'trigger'
+      ? triggerId !== seqLastTrigger
+      : seqStepUses >= cur.count;
+    if (done) {
+      seqStepIdx = (seqStepIdx + 1) % steps.length;
+      seqStepUses = 0;
+      cur = steps[seqStepIdx];
+    }
   }
-  const count = Math.max(1, parseInt(state.settings.repeatCount) || 1);
-  const obj = objs[Math.floor(sequenceIndex / count) % objs.length];
-  sequenceIndex++;
-  return obj;
+  seqStepUses++;
+  seqLastTrigger = triggerId;
+  return cur.obj;
 }
 
 async function launch() {
@@ -251,12 +258,13 @@ function setupPerformanceTriggers() {
   triggerCleanups.forEach(fn => fn());
   triggerCleanups = [];
   preloadedImages = [];
-  sequenceStep = 0;
-  lastSequenceTrigger = null;
-  sequenceIndex = 0; // la suite d'objets repart de la première étape à chaque lancement
+  // la suite d'objets repart de la première étape à chaque lancement
+  seqStepIdx = 0;
+  seqStepUses = 0;
+  seqLastTrigger = null;
   // Précharge aussi les objets de la suite (routine)
-  (state.sequence || []).forEach(id => {
-    const o = state.objects.find(x => String(x.id) === String(id));
+  (state.sequence || []).forEach(step => {
+    const o = state.objects.find(x => String(x.id) === String(step.id));
     if (o) {
       const im = new Image();
       im.src = o.src;
