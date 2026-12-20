@@ -8,6 +8,13 @@ let triggerCleanups = [];
 let seqUses = [];            // par étape de la routine : apparitions dans le cycle en cours
 let seqEntryTrigger = [];    // par étape : dernier déclencheur qui l'a fait apparaître
 let seqLastTrigger = null;   // dernier déclencheur utilisé, toutes étapes confondues
+let revealPending = false;   // vrai pendant qu'on attend la nouvelle image avant de l'afficher
+// Page « Prêt » : inclinaison de départ choisie par l'utilisateur ({ g, b }), qui sert de
+// « zéro » fixe au parallaxe pour tout le tour. null = pas de page Prêt (ancien
+// comportement : le zéro est recalibré à chaque apparition).
+let readyPose = null;
+let readyListener = null;
+let readySamples = [];
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -80,7 +87,75 @@ function nextSequenceObject(triggerId) {
   return steps[pick].obj;
 }
 
-async function launch() {
+// Point d'entrée du lancement : passe d'abord par la page « Prêt » si elle est activée
+// et utile (capteurs autorisés + parallaxe). skipReady = reprise automatique (au réveil
+// du téléphone) : on retourne directement sur le faux fond d'écran.
+function launch(skipReady) {
+  if (!state.selectedObject) { alert('Sélectionne un objet !'); return; }
+  if (skipReady) {
+    readyPose = null;
+  } else if (state.settings.readyMode && state.sensorPermission && state.settings.parallax) {
+    showReadyPage();
+    return;
+  } else {
+    readyPose = null;
+  }
+  startPerformance();
+}
+
+// ── PAGE « PRÊT » ──
+// On tient le téléphone dans la position du tour, puis on touche « Prêt » : cette
+// inclinaison devient le zéro du parallaxe, quelle que soit la façon dont l'objet
+// apparaît ensuite (coin, shake...).
+function showReadyPage() {
+  const page = document.getElementById('ready-page');
+  if (!page) { readyPose = null; startPerformance(); return; }
+  readySamples = [];
+  const info = document.getElementById('ready-info');
+  if (info) info.textContent = 'Lecture du capteur…';
+  if (readyListener) window.removeEventListener('deviceorientation', readyListener);
+  readyListener = e => {
+    const g = e.gamma || 0;
+    const b = e.beta || 0;
+    lastGamma = g;
+    lastBeta = b;
+    readySamples.push({ t: performance.now(), g: g, b: b });
+    if (readySamples.length > 120) readySamples.shift();
+    if (info) info.textContent = 'Inclinaison : ' + g.toFixed(0) + '° gauche/droite, ' + b.toFixed(0) + '° avant/arrière';
+  };
+  window.addEventListener('deviceorientation', readyListener);
+  const name = document.getElementById('ready-name');
+  if (name) {
+    const active = (state.routines || []).find(r => r.id === state.activeRoutineId);
+    name.textContent = active ? active.name : '';
+  }
+  page.style.display = 'flex';
+}
+
+function closeReadyPage() {
+  if (readyListener) window.removeEventListener('deviceorientation', readyListener);
+  readyListener = null;
+  const page = document.getElementById('ready-page');
+  if (page) page.style.display = 'none';
+}
+
+function confirmReady() {
+  // Moyenne des dernières 0,4 s : insensible à un petit tremblement de la main
+  const now = performance.now();
+  let use = readySamples.filter(s => now - s.t <= 400);
+  if (!use.length) use = readySamples.slice(-1);
+  readyPose = use.length
+    ? { g: use.reduce((a, s) => a + s.g, 0) / use.length, b: use.reduce((a, s) => a + s.b, 0) / use.length }
+    : null; // pas de mesure du capteur : ancien comportement
+  closeReadyPage();
+  startPerformance();
+}
+
+function cancelReady() {
+  closeReadyPage();
+}
+
+async function startPerformance() {
   if (!state.selectedObject) { alert('Sélectionne un objet !'); return; }
 
   // Mémorise qu'on est en performance : si le téléphone s'éteint/se
@@ -133,6 +208,7 @@ async function launch() {
   // on les installe toujours. Seuls le shake et le parallaxe en ont besoin.
   setupPerformanceTriggers();
   if (state.sensorPermission && state.settings.parallax) setupParallax();
+  if (readyPose) { baselineGamma = readyPose.g; baselineBeta = readyPose.b; }
 
   document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -180,19 +256,31 @@ function showObject(triggerId) {
   const switching = !!obj && String(obj.id) !== String(shownObjectId);
   if (switching) prepareObject(obj);
   state.objectVisible = true;
-  // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
-  // «centre» du parallaxe, quelle que soit la façon dont tu tiens le téléphone.
-  baselineGamma = lastGamma;
-  baselineBeta = lastBeta;
-  dragOffsetX = 0;
-  dragOffsetY = 0;
-  parallaxSmooth.x = 0;
-  parallaxSmooth.y = 0;
-  parallaxFilteredTarget.x = window.innerWidth / 2;
-  parallaxFilteredTarget.y = window.innerHeight / 2;
+  // Inclinaison de référence, relevée à l'instant du déclencheur. Au shake, la
+  // secousse fausse la mesure : on prend celle d'un instant plus tôt.
+  const pose = triggerId === 'shake' ? poseBeforeShake() : { g: lastGamma, b: lastBeta };
+  // Rien ne bouge (ni parallaxe ni rebond) tant que l'objet n'est pas affiché
+  revealPending = true;
   const speed = document.getElementById('speed-slider').value;
   const display = document.getElementById('object-display');
   const reveal = () => {
+    revealPending = false;
+    if (readyPose) {
+      // Position « Prêt » fixe : le zéro ne change pas d'une apparition à l'autre
+      baselineGamma = readyPose.g;
+      baselineBeta = readyPose.b;
+    } else {
+      // Calibration : l'inclinaison du téléphone devient le nouveau «centre» du parallaxe
+      baselineGamma = pose.g;
+      baselineBeta = pose.b;
+      parallaxSmooth.x = 0;
+      parallaxSmooth.y = 0;
+    }
+    dragOffsetX = 0;
+    dragOffsetY = 0;
+    parallaxFilteredTarget.x = window.innerWidth / 2;
+    parallaxFilteredTarget.y = window.innerHeight / 2;
+    resetBounce();
     display.style.transition = `opacity ${speed}ms ease`;
     display.classList.add('visible');
     if (state.settings.vibration && navigator.vibrate) navigator.vibrate(50);
@@ -371,6 +459,9 @@ async function onVisibilityChange() {
 // ── SORTIE ──
 function exitPerformance() {
   try { localStorage.removeItem('mp_inPerformance'); } catch(e) {}
+  readyPose = null;
+  revealPending = false;
+  if (typeof stopParallax === 'function') stopParallax();
   hideObject();
   document.getElementById('performance-page').style.display = 'none';
   document.getElementById('selection-page').style.display = 'flex';

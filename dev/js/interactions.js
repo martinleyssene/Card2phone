@@ -250,7 +250,28 @@ function marbleStep(axis, offset, norm, amp, gain, minOff, maxOff, dt) {
   return next;
 }
 
+// Historique des dernières mesures d'inclinaison (~1,5 s). Au shake, l'inclinaison
+// « à l'instant du déclencheur » est faussée par la secousse elle-même : on prend
+// celle d'un instant plus tôt, quand le téléphone était encore stable.
+const tiltHistory = [];
+function poseBeforeShake() {
+  const cutoff = performance.now() - 350;
+  for (let i = tiltHistory.length - 1; i >= 0; i--) {
+    if (tiltHistory[i].t <= cutoff) return { g: tiltHistory[i].g, b: tiltHistory[i].b };
+  }
+  return { g: lastGamma, b: lastBeta };
+}
+
+// Arrête la boucle du parallaxe et son écoute du capteur. Sans ça, chaque lancement
+// en ajoutait une de plus (qui tournaient toutes en même temps sur la même carte :
+// vitesse et rebonds multipliés).
+let parallaxCleanup = null;
+function stopParallax() {
+  if (parallaxCleanup) { parallaxCleanup(); parallaxCleanup = null; }
+}
+
 function setupParallax() {
+  stopParallax();
   let animFrame = null;
   let lastFrameTime = 0;
   let lastOrientationTime = 0;
@@ -267,7 +288,9 @@ function setupParallax() {
     const nowT = performance.now();
     const frames = lastFrameTime ? Math.min((nowT - lastFrameTime) / 16.667, 3) : 1;
     lastFrameTime = nowT;
-    if (!state.objectVisible || isDragging) { resetBounce(); return; }
+    // Rien ne bouge tant que l'objet est caché, qu'on le tient au doigt, ou qu'on
+    // attend que sa nouvelle image soit prête (revealPending)
+    if (!state.objectVisible || isDragging || revealPending) { resetBounce(); return; }
 
     const { halfW, halfH } = getObjectHalfSize();
     const statusH = computeStatusBarHeight();
@@ -327,11 +350,14 @@ function setupParallax() {
     img.style.transform = `translate(-50%, -50%) scale(${currentScale})`;
   }
 
-  window.addEventListener('deviceorientation', e => {
+  const onOrientation = e => {
     const gammaRaw = e.gamma || 0;
     const betaRaw = e.beta || 0;
     lastGamma = gammaRaw;
     lastBeta = betaRaw;
+    const tNow = performance.now();
+    tiltHistory.push({ t: tNow, g: gammaRaw, b: betaRaw });
+    while (tiltHistory.length && tNow - tiltHistory[0].t > 1500) tiltHistory.shift();
     // Temps réel entre deux mesures du capteur, en secondes
     const nowMs = performance.now();
     const gapSec = lastOrientationTime ? (nowMs - lastOrientationTime) / 1000 : 0;
@@ -339,7 +365,9 @@ function setupParallax() {
     const dtSec = gapSec > 0 ? Math.min(Math.max(gapSec, 0.004), 0.1) : 1 / 60;
     // On continue de suivre l'inclinaison même pendant un drag au doigt : au
     // relâchement, la carte repart alors avec la bonne valeur, pas une ancienne.
-    if (!state.objectVisible) return;
+    // Avec une position « Prêt » fixe, on suit l'inclinaison même objet caché : la
+    // carte repart alors tout de suite avec la bonne valeur à l'apparition.
+    if (!state.objectVisible && !readyPose) return;
     // Inclinaison par rapport à la position de départ, plafonnée pour qu'un
     // grand geste ne rende pas la carte trop rapide.
     const normX = Math.min(Math.max((gammaRaw - baselineGamma) / MAX_TILT_X, -MARBLE_MAX_NORM), MARBLE_MAX_NORM);
@@ -375,9 +403,14 @@ function setupParallax() {
         `dragOffsetX: ${dragOffsetX.toFixed(0)}  dragOffsetY: ${dragOffsetY.toFixed(0)}\n` +
         `parallaxAllowed: ${isParallaxAllowed()}  toggle: ${state.settings.parallax}`;
     }
-  });
+  };
+  window.addEventListener('deviceorientation', onOrientation);
 
   animFrame = requestAnimationFrame(animate);
+  parallaxCleanup = () => {
+    cancelAnimationFrame(animFrame);
+    window.removeEventListener('deviceorientation', onOrientation);
+  };
 }
 
 // ── SWIPE FOND D'ÉCRAN (1 doigt) ──
