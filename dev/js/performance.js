@@ -5,9 +5,9 @@
 let shownObjectId = null;
 let preloadedImages = [];
 let triggerCleanups = [];
-let seqStepIdx = 0;          // étape actuelle de la suite d'objets (routine)
-let seqStepUses = 0;         // nombre d'apparitions de l'étape actuelle
-let seqLastTrigger = null;   // dernier déclencheur utilisé pour la suite
+let seqUses = [];            // par étape de la routine : apparitions dans le cycle en cours
+let seqEntryTrigger = [];    // par étape : dernier déclencheur qui l'a fait apparaître
+let seqLastTrigger = null;   // dernier déclencheur utilisé, toutes étapes confondues
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -34,37 +34,50 @@ function objectForTrigger(triggerId) {
   return state.selectedObject;
 }
 
-// Suite d'objets (routine) : liste d'étapes { id, count }, dans l'ordre, puis on
-// recommence au début. Renvoie null s'il n'y a pas de suite. Chaque étape a sa
-// propre répétition :
-//  - count = un nombre : l'objet apparaît ce nombre de fois de suite, puis on passe
-//    à l'étape suivante ;
-//  - count = 'trigger' : il réapparaît tant qu'on utilise le même déclencheur, et
-//    on passe à l'étape suivante dès qu'on en utilise un autre.
-// Une étape peut aussi avoir un déclencheur imposé (trigger) : seul celui-là fait
-// apparaître son objet. Un autre déclencheur est alors ignoré : on renvoie false.
+// Routine : liste d'étapes { id, count, triggers }. Chaque étape a son objet, ses
+// déclencheurs (plusieurs possibles ; liste vide = tous) et sa répétition. Quand un
+// déclencheur est utilisé :
+//  1. on garde les étapes qui acceptent ce déclencheur ;
+//  2. on prend la PREMIÈRE de ces étapes qui n'a pas fini ses répétitions ;
+//  3. si elles ont toutes fini, un nouveau cycle commence (compteurs remis à zéro).
+// L'ordre de la liste ne sert donc qu'à départager les étapes qui partagent un
+// déclencheur : un déclencheur n'a pas besoin d'attendre son tour.
+// Répétitions : count = un nombre (l'objet apparaît ce nombre de fois de suite),
+// ou 'trigger' (il réapparaît tant qu'on utilise le même déclencheur, et c'est fini
+// dès qu'on en a utilisé un autre entre-temps).
+// Renvoie null s'il n'y a pas de routine, false si aucun objet n'est prévu pour ce
+// déclencheur (rien n'apparaît).
 function nextSequenceObject(triggerId) {
   const steps = (state.sequence || [])
-    .map(s => ({ obj: state.objects.find(o => String(o.id) === String(s.id)), count: s.count, trigger: s.trigger || null }))
+    .map(s => ({
+      obj: state.objects.find(o => String(o.id) === String(s.id)),
+      count: s.count,
+      triggers: Array.isArray(s.triggers) ? s.triggers : []
+    }))
     .filter(s => s.obj);
   if (!steps.length) return null;
-  if (seqStepIdx >= steps.length) seqStepIdx = 0;
-  let i = seqStepIdx;
-  let uses = seqStepUses;
-  const cur = steps[i];
-  if (uses > 0) {
-    const done = cur.count === 'trigger'
-      ? triggerId !== seqLastTrigger
-      : uses >= cur.count;
-    if (done) { i = (i + 1) % steps.length; uses = 0; }
+  const eligible = [];
+  steps.forEach((s, i) => {
+    if (!s.triggers.length || s.triggers.includes(triggerId)) eligible.push(i);
+  });
+  if (!eligible.length) return false;
+  const finished = i => {
+    const uses = seqUses[i] || 0;
+    if (uses === 0) return false;
+    if (steps[i].count === 'trigger') {
+      return seqLastTrigger !== seqEntryTrigger[i] || triggerId !== seqEntryTrigger[i];
+    }
+    return uses >= steps[i].count;
+  };
+  let pick = eligible.find(i => !finished(i));
+  if (pick === undefined) {
+    eligible.forEach(i => { seqUses[i] = 0; });
+    pick = eligible[0];
   }
-  const step = steps[i];
-  // Mauvais déclencheur pour cette étape : rien n'apparaît et la suite n'avance pas
-  if (step.trigger && step.trigger !== triggerId) return false;
-  seqStepIdx = i;
-  seqStepUses = uses + 1;
+  seqUses[pick] = (seqUses[pick] || 0) + 1;
+  seqEntryTrigger[pick] = triggerId;
   seqLastTrigger = triggerId;
-  return step.obj;
+  return steps[pick].obj;
 }
 
 async function launch() {
@@ -162,7 +175,7 @@ function showObject(triggerId) {
   // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
   // ce n'est pas déjà le bon (ça garde le zoom fait au pincement sinon).
   const seqObj = nextSequenceObject(triggerId);
-  if (seqObj === false) return; // l'étape attend un autre déclencheur
+  if (seqObj === false) return; // aucun objet de la routine pour ce déclencheur
   const obj = seqObj || objectForTrigger(triggerId);
   if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
   state.objectVisible = true;
@@ -264,9 +277,9 @@ function setupPerformanceTriggers() {
   triggerCleanups.forEach(fn => fn());
   triggerCleanups = [];
   preloadedImages = [];
-  // la suite d'objets repart de la première étape à chaque lancement
-  seqStepIdx = 0;
-  seqStepUses = 0;
+  // la routine repart de zéro à chaque lancement
+  seqUses = [];
+  seqEntryTrigger = [];
   seqLastTrigger = null;
   // Précharge aussi les objets de la suite (routine)
   (state.sequence || []).forEach(step => {
