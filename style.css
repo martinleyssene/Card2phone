@@ -166,7 +166,7 @@
       overflow: hidden;
     }
 
-    #wallpaper {
+    #wallpaper, #wallpaper-next {
       position: fixed;
       top: 0;
       left: 0;
@@ -177,6 +177,9 @@
       margin: 0;
       padding: 0;
     }
+
+    /* Page voisine pendant un glissement entre fonds d'écran (cachée le reste du temps) */
+    #wallpaper-next { display: none; will-change: transform; }
 
     #status-mask {
       position: fixed;

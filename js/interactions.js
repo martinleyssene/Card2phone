@@ -145,8 +145,8 @@ function parallaxBoost(amp) {
 // inclinaison égale il parcourt donc beaucoup plus de pixels qu'un gros et
 // paraît bien trop rapide. On réduit donc son « gain » : à inclinaison égale,
 // il glisse moins vite (et peut toujours atteindre les bords).
-const SMALL_REFERENCE_HALF = 100; // demi-taille (px) à partir de laquelle le gain est normal
-const MIN_SMALL_GAIN = 0.4;       // gain d'un tout petit objet (0.4 = 2,5x plus lent)
+const SMALL_REFERENCE_HALF = 90;  // demi-taille (px) à partir de laquelle le gain est normal
+const MIN_SMALL_GAIN = 0.5;       // gain d'un tout petit objet (0.5 = 2x plus lent)
 
 function parallaxGains(halfW, halfH, ampX, ampY) {
   const avgHalf = (halfW + halfH) / 2;
@@ -414,29 +414,132 @@ function setupParallax() {
 }
 
 // ── SWIPE FOND D'ÉCRAN (1 doigt) ──
+// Changement de page « façon iOS » : le fond suit le doigt, la page voisine arrive
+// juste à côté, puis le mouvement se termine tout seul en décélérant (ou revient en
+// arrière si le geste était trop court). Deux calques : #wallpaper (page affichée) et
+// #wallpaper-next (page voisine, cachée en dehors d'un glissement).
+let wallpaperSwipeReady = false;
+let wallpaperImages = []; // fonds préchargés et décodés : pas de blanc pendant le glissement
+
 function setupWallpaperSwipe() {
   const perf = document.getElementById('performance-page');
-  let startX = 0, startY = 0, fingers = 0;
+  const curEl = document.getElementById('wallpaper');
+  const nextEl = document.getElementById('wallpaper-next');
+  if (!perf || !curEl || !nextEl) return;
+  // Préchargement refait à chaque lancement (les fonds ont pu changer)
+  wallpaperImages = state.wallpapers.filter(w => w !== null).map(src => {
+    const im = new Image();
+    im.src = src;
+    if (im.decode) im.decode().catch(() => {});
+    return im;
+  });
+  // Les écouteurs ne sont ajoutés qu'une fois (sinon chaque lancement en ajouterait
+  // d'autres et un seul glissement changerait plusieurs fois de page)
+  if (wallpaperSwipeReady) return;
+  wallpaperSwipeReady = true;
+
+  const SNAP_MS = 260;
+  const SNAP_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'; // décélère en fin de course
+  const COMMIT_RATIO = 0.25;   // part de la largeur à dépasser pour changer de page
+  const COMMIT_SPEED = 0.5;    // px/ms : un geste rapide change de page même s'il est court
+  const wallpapers = () => state.wallpapers.filter(w => w !== null);
+  let tracking = false, horizontal = false, animating = false;
+  let startX = 0, startY = 0, startT = 0, dx = 0, dir = 0, curIndex = 0;
+
+  function showNeighbour(d) {
+    const wps = wallpapers();
+    dir = d;
+    const idx = (curIndex + dir + wps.length) % wps.length;
+    nextEl.style.backgroundImage = `url(${wps[idx]})`;
+    nextEl.style.display = 'block';
+  }
+
+  function place(x) {
+    const w = window.innerWidth;
+    curEl.style.transform = `translate3d(${x}px,0,0)`;
+    nextEl.style.transform = `translate3d(${x + (dir > 0 ? w : -w)}px,0,0)`;
+  }
+
+  function settle(commit) {
+    tracking = false;
+    if (!horizontal || dir === 0) { horizontal = false; return; }
+    animating = true;
+    const w = window.innerWidth;
+    const anim = `transform ${SNAP_MS}ms ${SNAP_EASE}`;
+    curEl.style.transition = anim;
+    nextEl.style.transition = anim;
+    if (commit) {
+      curEl.style.transform = `translate3d(${-dir * w}px,0,0)`;
+      nextEl.style.transform = 'translate3d(0,0,0)';
+    } else {
+      curEl.style.transform = 'translate3d(0,0,0)';
+      nextEl.style.transform = `translate3d(${dir * w}px,0,0)`;
+    }
+    setTimeout(() => {
+      // La page voisine devient la page affichée : même image au même endroit,
+      // donc aucun à-coup quand on remet les calques à zéro.
+      if (commit) {
+        const wps = wallpapers();
+        curIndex = (curIndex + dir + wps.length) % wps.length;
+        state.currentWallpaper = curIndex;
+        curEl.style.backgroundImage = nextEl.style.backgroundImage;
+      }
+      curEl.style.transition = 'none';
+      nextEl.style.transition = 'none';
+      curEl.style.transform = '';
+      nextEl.style.transform = '';
+      nextEl.style.display = 'none';
+      horizontal = false;
+      dir = 0;
+      animating = false;
+    }, SNAP_MS + 30);
+  }
 
   perf.addEventListener('touchstart', e => {
-    fingers = e.touches.length;
+    const wps = wallpapers();
+    if (animating || e.touches.length !== 1 || state.objectVisible || wps.length < 2) {
+      tracking = false;
+      return;
+    }
+    tracking = true;
+    horizontal = false;
+    dir = 0;
+    dx = 0;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
+    startT = Date.now();
+    curIndex = ((state.currentWallpaper % wps.length) + wps.length) % wps.length;
   }, { passive: true });
 
-  perf.addEventListener('touchend', e => {
-    if (fingers !== 1 || state.objectVisible) return;
-    const dx = e.changedTouches[0].clientX - startX;
-    const dy = e.changedTouches[0].clientY - startY;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
-      const wps = state.wallpapers.filter(w => w !== null);
-      if (wps.length > 1) {
-        state.currentWallpaper = (state.currentWallpaper + (dx < 0 ? 1 : -1) + wps.length) % wps.length;
-        document.getElementById('wallpaper').style.backgroundImage = `url(${wps[state.currentWallpaper]})`;
-      }
+  perf.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    // Un 2e doigt, ou un objet qui apparaît en cours de route : on annule en douceur
+    if (e.touches.length !== 1 || state.objectVisible) { settle(false); return; }
+    const x = e.touches[0].clientX - startX;
+    const y = e.touches[0].clientY - startY;
+    if (!horizontal) {
+      if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
+      if (Math.abs(y) > Math.abs(x)) { tracking = false; return; } // geste plutôt vertical
+      horizontal = true;
+      dir = 0;
     }
-    fingers = 0;
+    // Le sens peut changer en cours de glissement : on change alors de page voisine
+    const d = x < 0 ? 1 : -1;
+    if (d !== dir) showNeighbour(d);
+    dx = x;
+    place(dx);
   }, { passive: true });
+
+  const onEnd = () => {
+    if (!tracking || !horizontal) { tracking = false; return; }
+    const dt = Math.max(1, Date.now() - startT);
+    const speed = Math.abs(dx) / dt;
+    const commit = Math.abs(dx) > window.innerWidth * COMMIT_RATIO ||
+                   (speed > COMMIT_SPEED && Math.abs(dx) > 30);
+    settle(commit);
+  };
+  perf.addEventListener('touchend', onEnd, { passive: true });
+  perf.addEventListener('touchcancel', () => settle(false), { passive: true });
 }
 
 // ── SWIPE 3 DOIGTS VERS LE BAS ──
