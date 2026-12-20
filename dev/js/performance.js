@@ -170,7 +170,8 @@ async function startPerformance() {
   const wpIndex = state.wallpapers.findIndex(w => w !== null);
   if (wpIndex !== -1) {
     document.getElementById('wallpaper').style.backgroundImage = `url(${state.wallpapers[wpIndex]})`;
-    state.currentWallpaper = wpIndex;
+    // Premier fond non vide = première page de la liste filtrée (celle du swipe)
+    state.currentWallpaper = 0;
   }
   applyWallpaperPosition();
   // Sur certains iPhone, env(safe-area-inset-top) n'est pas encore résolu au
