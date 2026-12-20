@@ -92,6 +92,10 @@
       <div class="toggle on" id="toggle-wakelock" onclick="toggleSetting(this)"></div>
     </div>
     <div class="setting-row">
+      <span class="setting-label">Page « Prêt » avant le tour</span>
+      <div class="toggle on" id="toggle-readyMode" onclick="toggleSetting(this)"></div>
+    </div>
+    <div class="setting-row">
       <span class="setting-label">Mode hors ligne</span>
       <button id="offline-btn" onclick="prepareOffline()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Préparer</button>
     </div>
@@ -188,6 +192,16 @@
     <div style="text-align:center;color:#fff;font-size:15px;margin-top:10px;" id="exit-speed-val-preview">300ms</div>
     <button onclick="testExitAnimation()" style="margin-top:16px;width:100%;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-size:15px;font-weight:600;">Tester la sortie ▶</button>
   </div>
+</div>
+
+<!-- PAGE « PRÊT » -->
+<div id="ready-page" style="display:none;position:fixed;inset:0;background:#000;z-index:300;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center;">
+  <p id="ready-name" style="font-size:13px;color:#666;margin-bottom:8px;"></p>
+  <h1 style="font-size:34px;margin-bottom:14px;">Prêt ?</h1>
+  <p style="font-size:15px;color:#aaa;line-height:1.5;max-width:300px;">Tiens ton téléphone dans la position où tu feras le tour, puis touche « Je suis prêt ». Cette position sert de « zéro » pour le mouvement des objets pendant tout le tour.</p>
+  <p id="ready-info" style="font-size:12px;color:#555;margin:18px 0 28px;"></p>
+  <button onclick="confirmReady()" style="width:100%;max-width:300px;padding:18px;background:#fff;color:#000;border:none;border-radius:14px;font-size:17px;font-weight:600;">Je suis prêt ▶</button>
+  <button onclick="cancelReady()" style="margin-top:14px;background:none;color:#888;border:none;padding:10px;font-size:14px;">Annuler</button>
 </div>
 
 <!-- PAGE DÉTAIL D'UNE ROUTINE -->

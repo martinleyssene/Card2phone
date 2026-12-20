@@ -11,7 +11,7 @@ state.sequence = [];          // étapes { id, count } de la routine lancée (vi
 state.routines = [];          // [{ id, name, config }]
 state.activeRoutineId = null; // dernière routine chargée ou enregistrée
 
-const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'zoomLock'];
+const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'readyMode', 'zoomLock'];
 const SMALL_BTN_STYLE = 'background:#222;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:13px';
 const SELECT_STYLE = 'background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;';
 
@@ -216,6 +216,7 @@ const OPTION_LABELS = {
   vibration: 'Vibration',
   sound: 'Son',
   wakelock: 'Écran toujours allumé',
+  readyMode: 'Page « Prêt » avant le tour',
   zoomLock: 'Verrouiller le zoom'
 };
 
