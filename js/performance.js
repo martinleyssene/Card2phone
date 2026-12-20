@@ -41,26 +41,30 @@ function objectForTrigger(triggerId) {
 //    à l'étape suivante ;
 //  - count = 'trigger' : il réapparaît tant qu'on utilise le même déclencheur, et
 //    on passe à l'étape suivante dès qu'on en utilise un autre.
+// Une étape peut aussi avoir un déclencheur imposé (trigger) : seul celui-là fait
+// apparaître son objet. Un autre déclencheur est alors ignoré : on renvoie false.
 function nextSequenceObject(triggerId) {
   const steps = (state.sequence || [])
-    .map(s => ({ obj: state.objects.find(o => String(o.id) === String(s.id)), count: s.count }))
+    .map(s => ({ obj: state.objects.find(o => String(o.id) === String(s.id)), count: s.count, trigger: s.trigger || null }))
     .filter(s => s.obj);
   if (!steps.length) return null;
   if (seqStepIdx >= steps.length) seqStepIdx = 0;
-  let cur = steps[seqStepIdx];
-  if (seqStepUses > 0) {
+  let i = seqStepIdx;
+  let uses = seqStepUses;
+  const cur = steps[i];
+  if (uses > 0) {
     const done = cur.count === 'trigger'
       ? triggerId !== seqLastTrigger
-      : seqStepUses >= cur.count;
-    if (done) {
-      seqStepIdx = (seqStepIdx + 1) % steps.length;
-      seqStepUses = 0;
-      cur = steps[seqStepIdx];
-    }
+      : uses >= cur.count;
+    if (done) { i = (i + 1) % steps.length; uses = 0; }
   }
-  seqStepUses++;
+  const step = steps[i];
+  // Mauvais déclencheur pour cette étape : rien n'apparaît et la suite n'avance pas
+  if (step.trigger && step.trigger !== triggerId) return false;
+  seqStepIdx = i;
+  seqStepUses = uses + 1;
   seqLastTrigger = triggerId;
-  return cur.obj;
+  return step.obj;
 }
 
 async function launch() {
@@ -157,7 +161,9 @@ function showObject(triggerId) {
   if (state.objectVisible) return;
   // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
   // ce n'est pas déjà le bon (ça garde le zoom fait au pincement sinon).
-  const obj = nextSequenceObject(triggerId) || objectForTrigger(triggerId);
+  const seqObj = nextSequenceObject(triggerId);
+  if (seqObj === false) return; // l'étape attend un autre déclencheur
+  const obj = seqObj || objectForTrigger(triggerId);
   if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
   state.objectVisible = true;
   // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
