@@ -270,9 +270,17 @@ function setupParallax() {
     if (!state.objectVisible || isDragging) { resetBounce(); return; }
 
     const { halfW, halfH } = getObjectHalfSize();
-    const minX = halfW, maxX = window.innerWidth - halfW;
     const statusH = computeStatusBarHeight();
-    const minY = halfH + statusH, maxY = window.innerHeight - halfH;
+    // Bornes de déplacement du CENTRE de l'objet. Objet plus petit que l'écran :
+    // de bord à bord. Objet plus grand que l'écran sur un axe, les bornes s'inversent
+    // (min > max) : on les remet dans l'ordre, et l'objet glisse alors entre « son bord
+    // gauche touche le bord de l'écran » et « son bord droit touche l'autre bord »,
+    // donc sans jamais laisser de vide. (Avant, ces bornes inversées collaient les
+    // grands objets au bord gauche, bloqués jusqu'au dézoom.)
+    const edgeX1 = halfW, edgeX2 = window.innerWidth - halfW;
+    const edgeY1 = halfH + statusH, edgeY2 = window.innerHeight - halfH;
+    const minX = Math.min(edgeX1, edgeX2), maxX = Math.max(edgeX1, edgeX2);
+    const minY = Math.min(edgeY1, edgeY2), maxY = Math.max(edgeY1, edgeY2);
     // La ZONE de déplacement va d'un bord à l'autre de l'écran, quelle que
     // soit la taille de l'objet (un tilt à fond amène toujours l'objet au
     // bord réel de l'écran).
@@ -280,7 +288,7 @@ function setupParallax() {
     const ampY = (maxY - minY) / 2;
 
     let targetX, targetY;
-    if (isParallaxAllowed() && state.settings.parallax) {
+    if (state.settings.parallax) {
       // Effet « bille » : dragOffsetX/Y est la position de la carte (écart par
       // rapport au centre de l'écran). À chaque image, elle avance selon
       // l'inclinaison actuelle du téléphone, puis les bords de l'écran l'arrêtent.
@@ -298,13 +306,9 @@ function setupParallax() {
       targetX = window.innerWidth / 2 + dragOffsetX;
       targetY = window.innerHeight / 2 + dragOffsetY;
     }
-    // Sécurité : jamais en dehors des bords réels de l'objet/écran.
-    // Exception : un objet plus large (ou plus haut) que l'écran n'a aucune marge
-    // (min > max). Le caler entre min et max le collait au bord gauche (ou haut),
-    // bloqué jusqu'à ce qu'on le dézoome. Sur cet axe, on ne le contraint donc pas :
-    // il reste centré (ou là où on l'a posé).
-    if (minX <= maxX) targetX = Math.min(Math.max(targetX, minX), maxX);
-    if (minY <= maxY) targetY = Math.min(Math.max(targetY, minY), maxY);
+    // Sécurité : jamais en dehors des bornes ci-dessus (bornes toujours dans l'ordre)
+    targetX = Math.min(Math.max(targetX, minX), maxX);
+    targetY = Math.min(Math.max(targetY, minY), maxY);
 
     // La carte suit directement sa position cible : en effet « bille », cette
     // position est déjà fluide (elle vient d'une inclinaison lissée), et tout
