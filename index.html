@@ -18,7 +18,7 @@
   <p class="section-title">Routines</p>
   <div class="settings-block">
     <div id="routine-list"></div>
-    <button onclick="saveRoutine()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Enregistrer les réglages actuels comme routine</button>
+    <button onclick="createRoutine()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Nouvelle routine</button>
   </div>
 
   <p class="section-title">Objet à faire apparaître</p>
@@ -124,24 +124,6 @@
     <div id="trigger-objects"></div>
   </div>
 
-  <p class="section-title">Suite d'objets (optionnel)</p>
-  <div class="settings-block">
-    <p style="font-size:12px;color:#666;margin-bottom:10px;">Avec une suite, chaque apparition affiche l'objet suivant de la liste, dans l'ordre, puis on recommence au début. Elle remplace les objets choisis par déclencheur. Sans étape, rien ne change.</p>
-    <div id="sequence-editor"></div>
-    <div class="setting-row" style="margin-top:10px">
-      <span class="setting-label" id="repeat-count-label">Répétitions par objet</span>
-      <button onclick="changeRepeatCount(-1)" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:15px">−</button>
-      <span class="setting-value" id="repeat-count-val" style="min-width:34px;text-align:center">1×</span>
-      <button onclick="changeRepeatCount(1)" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:15px">+</button>
-    </div>
-    <div class="setting-row">
-      <span class="setting-label">Répéter jusqu'à</span>
-      <button id="repeat-loop-btn" onclick="toggleRepeatUntil()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Nombre de fois</button>
-    </div>
-    <p style="font-size:11px;color:#666;margin:4px 0 0;">« Nombre de fois » : chaque objet apparaît ce nombre de fois de suite avant le suivant. « Un autre déclencheur » : l'objet réapparaît tant que tu utilises le même déclencheur, et l'objet suivant arrive dès que tu en utilises un autre. Dans les deux cas, la suite recommence au début après le dernier objet.</p>
-    <button onclick="addSequenceStep()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Ajouter une étape</button>
-  </div>
-
   <p class="section-title">Fonds d'écran (optionnel)</p>
   <div class="settings-block">
     <div class="setting-row">
@@ -164,7 +146,7 @@
     </div>
   </div>
   <button onclick="localStorage.clear(); location.reload();" style="width:100%;padding:12px;background:#333;color:#fff;border:none;border-radius:14px;font-size:14px;margin-bottom:8px">Réinitialiser les paramètres</button>
-  <button id="launch-btn" onclick="launch()">Lancer la performance ▶</button>
+  <button id="launch-btn" onclick="launchManual()">Lancer la performance ▶</button>
 </div>
 
 <!-- PERFORMANCE -->
