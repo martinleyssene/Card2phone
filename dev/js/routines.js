@@ -15,17 +15,19 @@ const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'zoomLock'];
 const SMALL_BTN_STYLE = 'background:#222;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:13px';
 const SELECT_STYLE = 'background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;';
 
-// Une étape = { id: objet, count: nombre de fois de suite (1 à 99) ou 'trigger' }.
-// 'trigger' = l'objet réapparaît jusqu'à ce qu'on utilise un autre déclencheur.
+// Une étape = { id: objet, count: nombre de fois de suite (1 à 99) ou 'trigger',
+// trigger: déclencheur imposé ou null = n'importe lequel }.
+// count 'trigger' = l'objet réapparaît jusqu'à ce qu'on utilise un autre déclencheur.
 // Accepte aussi l'ancien format (simple liste d'ids = 1 fois chacun).
 function normalizeSteps(arr) {
   if (!Array.isArray(arr)) return [];
   return arr.map(s => {
     if (s && typeof s === 'object') {
       const c = s.count === 'trigger' ? 'trigger' : Math.min(99, Math.max(1, parseInt(s.count) || 1));
-      return { id: String(s.id), count: c };
+      const t = (typeof s.trigger === 'string' && s.trigger in TRIGGER_LABELS) ? s.trigger : null;
+      return { id: String(s.id), count: c, trigger: t };
     }
-    return { id: String(s), count: 1 };
+    return { id: String(s), count: 1, trigger: null };
   });
 }
 
@@ -90,8 +92,11 @@ function applyConfig(cfg) {
   if (cfg.triggers && typeof cfg.triggers === 'object' && Object.keys(cfg.triggers).length) {
     state.triggers = JSON.parse(JSON.stringify(cfg.triggers));
   }
+  // Un déclencheur imposé qui n'est plus actif dans la routine est retiré (sinon
+  // l'étape ne pourrait jamais apparaître)
   state.sequence = normalizeSteps(cfg.sequence)
-    .filter(s => state.objects.some(o => String(o.id) === s.id));
+    .filter(s => state.objects.some(o => String(o.id) === s.id))
+    .map(s => (s.trigger && !(s.trigger in state.triggers)) ? { ...s, trigger: null } : s);
   if (cfg.settings) state.settings = { ...state.settings, ...cfg.settings };
   setSlider('size-slider', 'size-val', cfg.size, '%');
   setSlider('speed-slider', 'speed-val', cfg.speed, 'ms');
@@ -370,6 +375,34 @@ function renderRoutinePage(r) {
     if (byTrigger) until.style.cssText = SMALL_BTN_STYLE + ';background:#fff;color:#000;font-weight:600;';
     rep.appendChild(until);
     card.appendChild(rep);
+
+    // Déclencheur de CETTE étape (utile seulement s'il y en a plusieurs d'actifs)
+    const activeKeys = TRIGGER_ORDER.filter(k => k in cfg.triggers);
+    if (activeKeys.length > 1) {
+      if (step.trigger && !(step.trigger in cfg.triggers)) step.trigger = null;
+      const trow = document.createElement('div');
+      trow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:8px;padding-left:30px;';
+      const tl = document.createElement('span');
+      tl.style.cssText = 'font-size:13px;color:#999;';
+      tl.textContent = 'Déclencheur';
+      const tsel = document.createElement('select');
+      tsel.style.cssText = SELECT_STYLE + 'flex:1;min-width:0;';
+      const any = document.createElement('option');
+      any.value = '';
+      any.textContent = 'Tous';
+      tsel.appendChild(any);
+      activeKeys.forEach(k => {
+        const o = document.createElement('option');
+        o.value = k;
+        o.textContent = TRIGGER_LABELS[k];
+        tsel.appendChild(o);
+      });
+      tsel.value = step.trigger || '';
+      tsel.onchange = () => { step.trigger = tsel.value === '' ? null : tsel.value; refresh(); };
+      trow.appendChild(tl);
+      trow.appendChild(tsel);
+      card.appendChild(trow);
+    }
     sblock.appendChild(card);
   });
   const add = makeButton('+ Ajouter une étape', () => {
@@ -382,7 +415,7 @@ function renderRoutinePage(r) {
   add.style.cssText = 'width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:10px;';
   sblock.appendChild(add);
   smallNote(sblock, steps.length
-    ? "Chaque apparition compte pour une répétition : avec « 3× », l'objet apparaît 3 fois de suite, puis l'étape suivante arrive. Avec « Jusqu'à un autre déclencheur », il réapparaît tant que tu utilises le même déclencheur, et l'étape suivante arrive dès que tu en utilises un autre. Après la dernière étape, on recommence à la première."
+    ? "Chaque apparition compte pour une répétition : avec « 3× », l'objet apparaît 3 fois de suite, puis l'étape suivante arrive. Avec « Jusqu'à un autre déclencheur », il réapparaît tant que tu utilises le même déclencheur, et l'étape suivante arrive dès que tu en utilises un autre. Si tu choisis un déclencheur pour une étape, seul celui-là fait apparaître son objet : les autres sont ignorés tant que cette étape est en cours. Après la dernière étape, on recommence à la première."
     : "Sans étape, chaque déclencheur fait apparaître l'objet choisi plus bas. Ajoute des étapes pour enchaîner plusieurs objets.");
 
   // ── Déclencheurs ──
@@ -395,6 +428,7 @@ function renderRoutinePage(r) {
       if (key in cfg.triggers) {
         if (Object.keys(cfg.triggers).length <= 1) { alert('Garde au moins un déclencheur actif.'); return; }
         delete cfg.triggers[key];
+        steps.forEach(s => { if (s.trigger === key) s.trigger = null; });
       } else {
         cfg.triggers[key] = null;
         if (key === 'shake' && !state.sensorPermission) requestSensorPermissions();

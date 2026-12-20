@@ -298,9 +298,13 @@ function setupParallax() {
       targetX = window.innerWidth / 2 + dragOffsetX;
       targetY = window.innerHeight / 2 + dragOffsetY;
     }
-    // Sécurité : jamais en dehors des bords réels de l'objet/écran
-    targetX = Math.min(Math.max(targetX, minX), maxX);
-    targetY = Math.min(Math.max(targetY, minY), maxY);
+    // Sécurité : jamais en dehors des bords réels de l'objet/écran.
+    // Exception : un objet plus large (ou plus haut) que l'écran n'a aucune marge
+    // (min > max). Le caler entre min et max le collait au bord gauche (ou haut),
+    // bloqué jusqu'à ce qu'on le dézoome. Sur cet axe, on ne le contraint donc pas :
+    // il reste centré (ou là où on l'a posé).
+    if (minX <= maxX) targetX = Math.min(Math.max(targetX, minX), maxX);
+    if (minY <= maxY) targetY = Math.min(Math.max(targetY, minY), maxY);
 
     // La carte suit directement sa position cible : en effet « bille », cette
     // position est déjà fluide (elle vient d'une inclinaison lissée), et tout
