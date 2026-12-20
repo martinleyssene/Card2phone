@@ -177,7 +177,8 @@ function showObject(triggerId) {
   const seqObj = nextSequenceObject(triggerId);
   if (seqObj === false) return; // aucun objet de la routine pour ce déclencheur
   const obj = seqObj || objectForTrigger(triggerId);
-  if (obj && String(obj.id) !== String(shownObjectId)) prepareObject(obj);
+  const switching = !!obj && String(obj.id) !== String(shownObjectId);
+  if (switching) prepareObject(obj);
   state.objectVisible = true;
   // Calibration : l'inclinaison du téléphone à CET instant devient le nouveau
   // «centre» du parallaxe, quelle que soit la façon dont tu tiens le téléphone.
@@ -191,9 +192,22 @@ function showObject(triggerId) {
   parallaxFilteredTarget.y = window.innerHeight / 2;
   const speed = document.getElementById('speed-slider').value;
   const display = document.getElementById('object-display');
-  display.style.transition = `opacity ${speed}ms ease`;
-  display.classList.add('visible');
-  if (state.settings.vibration && navigator.vibrate) navigator.vibrate(50);
+  const reveal = () => {
+    display.style.transition = `opacity ${speed}ms ease`;
+    display.classList.add('visible');
+    if (state.settings.vibration && navigator.vibrate) navigator.vibrate(50);
+  };
+  // Changement d'objet : on attend que la nouvelle image soit prête avant de
+  // l'afficher, sinon on voit un instant l'ancienne le temps que la nouvelle se charge.
+  const img = document.getElementById('object-img');
+  if (switching && img.decode) {
+    let revealed = false;
+    const once = () => { if (!revealed) { revealed = true; reveal(); } };
+    img.decode().then(once, once);
+    setTimeout(once, 400); // filet de sécurité : jamais bloqué sur un objet invisible
+  } else {
+    reveal();
+  }
 }
 
 function hideObject(direction) {
@@ -287,6 +301,7 @@ function setupPerformanceTriggers() {
     if (o) {
       const im = new Image();
       im.src = o.src;
+      if (im.decode) im.decode().catch(() => {}); // décodage à l'avance
       preloadedImages.push(im);
     }
   });
@@ -304,6 +319,7 @@ function setupPerformanceTriggers() {
     if (obj) {
       const im = new Image();
       im.src = obj.src;
+      if (im.decode) im.decode().catch(() => {}); // décodage à l'avance
       preloadedImages.push(im);
     }
 
