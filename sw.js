@@ -28,6 +28,7 @@ const ASSETS = [
   'js/interactions.js',
   'js/offline.js',
   'js/routines.js',
+  'js/guide.js',
   'As de pique.PNG',
   'dos rouge.png',
   'dos bleu.PNG',
