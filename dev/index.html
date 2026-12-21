@@ -96,6 +96,21 @@
       <div class="toggle on" id="toggle-readyMode" onclick="toggleSetting(this)"></div>
     </div>
     <div class="setting-row">
+      <span class="setting-label">Verrouillage avant le tour</span>
+      <div class="toggle" id="toggle-lockMode" onclick="toggleSetting(this)"></div>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">Toucher pour déverrouiller</span>
+      <select id="unlock-zone-select" onchange="onUnlockZoneChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;max-width:170px">
+        <option value="tap-tl">Coin haut gauche</option>
+        <option value="tap-tr">Coin haut droit</option>
+        <option value="tap-bl">Coin bas gauche</option>
+        <option value="tap-br">Coin bas droit</option>
+        <option value="tap-center">Centre</option>
+      </select>
+    </div>
+    <p style="font-size:11px;color:#666;margin:-6px 0 10px;">Si le verrouillage est activé, aucun déclencheur (shake ou toucher) ne marche tant que tu n'as pas touché cette zone. Ce toucher ne fait pas apparaître l'objet, même si la zone est aussi un déclencheur : seuls les suivants le font. Le tour redémarre verrouillé à chaque lancement.</p>
+    <div class="setting-row">
       <span class="setting-label">Mode hors ligne</span>
       <button id="offline-btn" onclick="prepareOffline()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Préparer</button>
     </div>

@@ -40,7 +40,8 @@ const state = {
   sensorPermission: false,
   settings: {
     parallax: true, vibration: true, sound: false,
-    wakelock: true, zoomLock: false, exitThreshold: 80, readyMode: true
+    wakelock: true, zoomLock: false, exitThreshold: 80, readyMode: true,
+    lockMode: false, unlockZone: 'tap-tl'
   }
 };
 

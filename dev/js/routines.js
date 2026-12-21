@@ -11,7 +11,7 @@ state.sequence = [];          // étapes { id, count } de la routine lancée (vi
 state.routines = [];          // [{ id, name, config }]
 state.activeRoutineId = null; // dernière routine chargée ou enregistrée
 
-const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'readyMode', 'zoomLock'];
+const TOGGLE_KEYS = ['parallax', 'vibration', 'sound', 'wakelock', 'readyMode', 'lockMode', 'zoomLock'];
 const SMALL_BTN_STYLE = 'background:#222;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-size:13px';
 const SELECT_STYLE = 'background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;';
 
@@ -63,6 +63,8 @@ function syncSettingsToggles() {
     const el = document.getElementById('toggle-' + key);
     if (el) el.classList.toggle('on', !!state.settings[key]);
   });
+  const unlockSel = document.getElementById('unlock-zone-select');
+  if (unlockSel) unlockSel.value = state.settings.unlockZone || 'tap-tl';
 }
 
 function setSlider(sliderId, labelId, value, suffix) {
@@ -217,6 +219,7 @@ const OPTION_LABELS = {
   sound: 'Son',
   wakelock: 'Écran toujours allumé',
   readyMode: 'Page « Prêt » avant le tour',
+  lockMode: 'Verrouillage avant le tour',
   zoomLock: 'Verrouiller le zoom'
 };
 
@@ -485,6 +488,9 @@ function renderRoutinePage(r) {
   Object.keys(OPTION_LABELS).forEach(key => {
     infoRow(gblock, OPTION_LABELS[key], settings[key] ? 'Activé' : 'Désactivé');
   });
+  if (settings.lockMode) {
+    infoRow(gblock, 'Zone de déverrouillage', TRIGGER_LABELS[settings.unlockZone || 'tap-tl'] || '—');
+  }
   const sync = makeButton("Reprendre les réglages actuels de l'appli", () => {
     if (!confirm("Remplacer la taille, les vitesses et les options de cette routine par ceux de l'appli ?")) return;
     const cur = currentConfig();

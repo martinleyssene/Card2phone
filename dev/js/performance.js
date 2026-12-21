@@ -15,6 +15,9 @@ let revealPending = false;   // vrai pendant qu'on attend la nouvelle image avan
 let readyPose = null;
 let readyListener = null;
 let readySamples = [];
+// Verrouillage (option) : tant que locked est vrai, aucun déclencheur ne marche. On le
+// lève en touchant la zone de déverrouillage choisie (state.settings.unlockZone).
+let locked = false;
 
 // Charge un objet dans l'image de performance : image + taille choisie (curseur).
 function prepareObject(obj) {
@@ -247,6 +250,53 @@ function requestSensorPermissions() {
 
 
 // ── AFFICHAGE OBJET ──
+// Appelle cb() quand l'image de l'objet est vraiment prête (chargée ET décodée).
+// Tant qu'on attend, l'objet reste caché : sinon on voit l'ancienne image, à la taille
+// de la nouvelle (une pièce toute petite devient une pièce géante, par exemple).
+// maxMs : dernier recours, pour ne jamais rester bloqué sur un objet invisible.
+function whenImageReady(img, cb, maxMs) {
+  let done = false;
+  const fire = () => { if (!done) { done = true; cb(); } };
+  const check = () => {
+    if (img.complete && img.naturalWidth > 0) {
+      if (img.decode) img.decode().then(fire, fire); else fire();
+    }
+  };
+  if (img.complete && img.naturalWidth > 0) {
+    check();
+  } else {
+    img.addEventListener('load', check, { once: true });
+    img.addEventListener('error', fire, { once: true });
+  }
+  setTimeout(fire, maxMs);
+}
+
+// Garde les images des objets de la routine déjà décodées en mémoire. Des <img>
+// placés dans la page (hors écran) restent en cache bien plus sûrement que de simples
+// objets Image() : le changement d'objet devient quasi instantané.
+function warmObjectImages() {
+  let pool = document.getElementById('preload-pool');
+  if (!pool) {
+    pool = document.createElement('div');
+    pool.id = 'preload-pool';
+    pool.style.cssText = 'position:fixed;left:-10000px;top:0;width:60vmin;opacity:0;pointer-events:none;';
+    document.body.appendChild(pool);
+  }
+  pool.innerHTML = '';
+  const list = [];
+  const add = o => { if (o && !list.includes(o)) list.push(o); };
+  (state.sequence || []).forEach(s => add(state.objects.find(o => String(o.id) === String(s.id))));
+  Object.keys(state.triggers).forEach(k => add(objectForTrigger(k)));
+  add(state.selectedObject);
+  list.forEach(o => {
+    const im = document.createElement('img');
+    im.src = o.src;
+    im.style.width = '60vmin';
+    pool.appendChild(im);
+    if (im.decode) im.decode().catch(() => {});
+  });
+}
+
 function showObject(triggerId) {
   if (state.objectVisible) return;
   // Chaque déclencheur peut avoir son objet : on ne recharge l'image que si
@@ -265,6 +315,7 @@ function showObject(triggerId) {
   const speed = document.getElementById('speed-slider').value;
   const display = document.getElementById('object-display');
   const reveal = () => {
+    if (!revealPending) return; // annulé entre-temps (sortie de la performance)
     revealPending = false;
     if (readyPose) {
       // Position « Prêt » fixe : le zéro ne change pas d'une apparition à l'autre
@@ -289,11 +340,8 @@ function showObject(triggerId) {
   // Changement d'objet : on attend que la nouvelle image soit prête avant de
   // l'afficher, sinon on voit un instant l'ancienne le temps que la nouvelle se charge.
   const img = document.getElementById('object-img');
-  if (switching && img.decode) {
-    let revealed = false;
-    const once = () => { if (!revealed) { revealed = true; reveal(); } };
-    img.decode().then(once, once);
-    setTimeout(once, 400); // filet de sécurité : jamais bloqué sur un objet invisible
+  if (switching) {
+    whenImageReady(img, reveal, 3000);
   } else {
     reveal();
   }
@@ -384,6 +432,7 @@ function setupPerformanceTriggers() {
   seqUses = [];
   seqEntryTrigger = [];
   seqLastTrigger = null;
+  locked = !!state.settings.lockMode;
   // Précharge aussi les objets de la suite (routine)
   (state.sequence || []).forEach(step => {
     const o = state.objects.find(x => String(x.id) === String(step.id));
@@ -394,6 +443,7 @@ function setupPerformanceTriggers() {
       preloadedImages.push(im);
     }
   });
+  warmObjectImages();
 
   const active = Object.assign({}, state.triggers);
   // Sécurité : si aucun déclencheur ne peut marcher (ex. seulement le shake sans
@@ -419,7 +469,12 @@ function setupPerformanceTriggers() {
     } else if (key.startsWith('tap-')) {
       const zone = document.getElementById(key);
       if (!zone) return;
-      const handler = () => showObject(key);
+      // Verrouillé : ce toucher ne fait jamais apparaître l'objet (il déverrouille
+      // seulement, si c'est la bonne zone). Seuls les suivants déclenchent.
+      const handler = () => {
+        if (locked) { tryUnlock(key); return; }
+        showObject(key);
+      };
       zone.style.display = 'block';
       zone.addEventListener('pointerdown', handler);
       triggerCleanups.push(() => {
@@ -428,9 +483,35 @@ function setupPerformanceTriggers() {
       });
     }
   });
+
+  // Verrouillage : la zone de déverrouillage doit répondre même si elle n'est pas un
+  // déclencheur du tour. (Si elle en est un, elle a déjà son écouteur ci-dessus.)
+  const unlockKey = state.settings.unlockZone || 'tap-tl';
+  if (state.settings.lockMode && !(unlockKey in active)) {
+    const zone = document.getElementById(unlockKey);
+    if (zone) {
+      const handler = () => tryUnlock(unlockKey);
+      zone.style.display = 'block';
+      zone.addEventListener('pointerdown', handler);
+      triggerCleanups.push(() => {
+        zone.removeEventListener('pointerdown', handler);
+        zone.style.display = '';
+      });
+    }
+  }
+}
+
+// Déverrouille si on a touché la bonne zone. Ce toucher-là ne déclenche rien.
+function tryUnlock(key) {
+  if (!locked) return;
+  if (key !== (state.settings.unlockZone || 'tap-tl')) return;
+  locked = false;
+  // Retour discret (si le téléphone sait vibrer : pas le cas des iPhone)
+  if (state.settings.vibration && navigator.vibrate) navigator.vibrate(30);
 }
 
 function onShake(e) {
+  if (locked) return;
   const acc = e.accelerationIncludingGravity;
   if (!acc) return;
   const total = Math.abs(acc.x) + Math.abs(acc.y) + Math.abs(acc.z);
