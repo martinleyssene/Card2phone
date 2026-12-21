@@ -151,6 +151,10 @@ function ensureSensors() {
 async function launchManual() {
   state.sequence = [];
   saveSequence();
+  // Page principale : un seul objet (celui sélectionné) pour tous les déclencheurs.
+  // Les objets par déclencheur se règlent maintenant dans les routines.
+  Object.keys(state.triggers).forEach(k => { state.triggers[k] = null; });
+  saveToStorage();
   state.activeRoutineId = null;
   saveRoutines();
   renderRoutines();
@@ -481,28 +485,75 @@ function renderRoutinePage(r) {
   // ── Réglages (copiés depuis ceux de l'appli) ──
   const gblock = makeSection(box, 'Réglages');
   const settings = cfg.settings;
-  infoRow(gblock, 'Taille', cfg.size != null ? cfg.size + ' %' : '—');
-  infoRow(gblock, "Vitesse d'apparition", cfg.speed != null ? cfg.speed + ' ms' : '—');
-  infoRow(gblock, 'Vitesse de sortie', cfg.exitSpeed != null ? cfg.exitSpeed + ' ms' : '—');
-  infoRow(gblock, 'Seuil de sortie', settings.exitThreshold != null ? settings.exitThreshold + ' %' : '—');
+  // Valeurs de départ si la routine n'en a pas encore (ancienne routine)
+  const curCfg = currentConfig();
+  if (cfg.size == null) cfg.size = curCfg.size;
+  if (cfg.speed == null) cfg.speed = curCfg.speed;
+  if (cfg.exitSpeed == null) cfg.exitSpeed = curCfg.exitSpeed;
+  if (settings.exitThreshold == null) settings.exitThreshold = 80;
+  const sliderRow = (label, min, max, value, suffix, onSet) => {
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+    const l = document.createElement('span');
+    l.className = 'setting-label';
+    l.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = min;
+    input.max = max;
+    input.value = value;
+    const v = document.createElement('span');
+    v.className = 'setting-value';
+    v.textContent = value + suffix;
+    input.oninput = () => { v.textContent = input.value + suffix; };
+    input.onchange = () => { onSet(input.value); saveRoutines(); };
+    row.appendChild(l);
+    row.appendChild(input);
+    row.appendChild(v);
+    gblock.appendChild(row);
+  };
+  sliderRow('Taille', 10, 250, cfg.size, '%', v => { cfg.size = v; });
+  sliderRow("Vitesse d'apparition", 50, 1000, cfg.speed, 'ms', v => { cfg.speed = v; });
+  sliderRow('Vitesse de sortie', 50, 1000, cfg.exitSpeed, 'ms', v => { cfg.exitSpeed = v; });
+  sliderRow('Seuil de sortie', 50, 95, settings.exitThreshold, '%', v => { settings.exitThreshold = parseInt(v); });
   Object.keys(OPTION_LABELS).forEach(key => {
-    infoRow(gblock, OPTION_LABELS[key], settings[key] ? 'Activé' : 'Désactivé');
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+    const l = document.createElement('span');
+    l.className = 'setting-label';
+    l.textContent = OPTION_LABELS[key];
+    const tog = document.createElement('div');
+    tog.className = 'toggle' + (settings[key] ? ' on' : '');
+    tog.onclick = () => {
+      settings[key] = !settings[key];
+      saveRoutines();
+      renderRoutinePage(r); // la zone de déverrouillage apparaît ou disparaît avec le verrouillage
+    };
+    row.appendChild(l);
+    row.appendChild(tog);
+    gblock.appendChild(row);
   });
   if (settings.lockMode) {
-    infoRow(gblock, 'Zone de déverrouillage', TRIGGER_LABELS[settings.unlockZone || 'tap-tl'] || '—');
+    const row = document.createElement('div');
+    row.className = 'setting-row';
+    const l = document.createElement('span');
+    l.className = 'setting-label';
+    l.textContent = 'Toucher pour déverrouiller';
+    const sel = document.createElement('select');
+    sel.style.cssText = SELECT_STYLE + 'max-width:170px;';
+    TRIGGER_ORDER.filter(k => k !== 'shake').forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = TRIGGER_LABELS[k];
+      sel.appendChild(opt);
+    });
+    sel.value = settings.unlockZone || 'tap-tl';
+    sel.onchange = () => { settings.unlockZone = sel.value; saveRoutines(); };
+    row.appendChild(l);
+    row.appendChild(sel);
+    gblock.appendChild(row);
   }
-  const sync = makeButton("Reprendre les réglages actuels de l'appli", () => {
-    if (!confirm("Remplacer la taille, les vitesses et les options de cette routine par ceux de l'appli ?")) return;
-    const cur = currentConfig();
-    cfg.size = cur.size;
-    cfg.speed = cur.speed;
-    cfg.exitSpeed = cur.exitSpeed;
-    cfg.settings = cur.settings;
-    refresh();
-  });
-  sync.style.cssText = 'width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:10px;';
-  gblock.appendChild(sync);
-  smallNote(gblock, "Pour changer ces réglages : règle-les dans l'appli (page principale), puis touche ce bouton. Le fond d'écran et le modèle de téléphone ne sont pas enregistrés dans la routine : ce sont ceux de l'appareil.");
+  smallNote(gblock, "Ces réglages sont propres à cette routine : les changer ici ne touche pas aux réglages de la page principale. Le fond d'écran et le modèle de téléphone ne sont pas enregistrés dans la routine : ce sont ceux de l'appareil.");
 
   // ── Supprimer ──
   const del = makeButton('Supprimer cette routine', () => {
