@@ -439,7 +439,12 @@ function setupWallpaperSwipe() {
   wallpaperSwipeReady = true;
 
   const SNAP_MS = 260;
-  const SNAP_EASE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'; // décélère en fin de course
+  // Largeur max (px) du fondu entre les deux pages. Deux captures d'écran voisines n'ont
+  // pas exactement le même dégradé de fond : collées bord à bord, elles montraient une
+  // ligne nette à la jonction. On les fait donc se chevaucher et se fondre l'une dans
+  // l'autre. Calculé sur la largeur de l'écran, donc valable pour tous les téléphones.
+  const FEATHER_MAX_PX = 120;
+  const FEATHER_MAX_RATIO = 0.3;
   const COMMIT_RATIO = 0.25;   // part de la largeur à dépasser pour changer de page
   const COMMIT_SPEED = 0.5;    // px/ms : un geste rapide change de page même s'il est court
   const wallpapers = () => state.wallpapers.filter(w => w !== null);
@@ -454,28 +459,36 @@ function setupWallpaperSwipe() {
     nextEl.style.display = 'block';
   }
 
+  // Place les deux pages pour un décalage x de la page affichée. La page voisine
+  // déborde de f px sur l'autre et son bord devient transparent sur ces f px (masque) :
+  // c'est ce fondu qui efface la ligne de jonction. f vaut 0 au début et à la fin du
+  // glissement (pas de bande parasite), et est maximal au milieu.
   function place(x) {
     const w = window.innerWidth;
+    const p = Math.min(1, Math.abs(x) / w);
+    const f = Math.min(FEATHER_MAX_PX, w * FEATHER_MAX_RATIO) * Math.sin(Math.PI * p);
     curEl.style.transform = `translate3d(${x}px,0,0)`;
-    nextEl.style.transform = `translate3d(${x + (dir > 0 ? w : -w)}px,0,0)`;
+    nextEl.style.transform = `translate3d(${x + (dir > 0 ? w - f : -(w - f))}px,0,0)`;
+    const mask = `linear-gradient(${dir > 0 ? 'to right' : 'to left'}, transparent 0, #000 ${f}px)`;
+    nextEl.style.webkitMaskImage = mask;
+    nextEl.style.maskImage = mask;
   }
 
+  // Fin du geste : on anime nous-mêmes le mouvement (image par image) pour que le
+  // fondu suive, en décélérant vers la fin. commit = on change de page, sinon retour.
   function settle(commit) {
     tracking = false;
     if (!horizontal || dir === 0) { horizontal = false; return; }
     animating = true;
     const w = window.innerWidth;
-    const anim = `transform ${SNAP_MS}ms ${SNAP_EASE}`;
-    curEl.style.transition = anim;
-    nextEl.style.transition = anim;
-    if (commit) {
-      curEl.style.transform = `translate3d(${-dir * w}px,0,0)`;
-      nextEl.style.transform = 'translate3d(0,0,0)';
-    } else {
-      curEl.style.transform = 'translate3d(0,0,0)';
-      nextEl.style.transform = `translate3d(${dir * w}px,0,0)`;
-    }
-    setTimeout(() => {
+    const from = dx;
+    const to = commit ? -dir * w : 0;
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / SNAP_MS);
+      const eased = 1 - Math.pow(1 - t, 3);
+      place(from + (to - from) * eased);
+      if (t < 1) { requestAnimationFrame(step); return; }
       // La page voisine devient la page affichée : même image au même endroit,
       // donc aucun à-coup quand on remet les calques à zéro.
       if (commit) {
@@ -484,15 +497,16 @@ function setupWallpaperSwipe() {
         state.currentWallpaper = curIndex;
         curEl.style.backgroundImage = nextEl.style.backgroundImage;
       }
-      curEl.style.transition = 'none';
-      nextEl.style.transition = 'none';
       curEl.style.transform = '';
       nextEl.style.transform = '';
+      nextEl.style.webkitMaskImage = '';
+      nextEl.style.maskImage = '';
       nextEl.style.display = 'none';
       horizontal = false;
       dir = 0;
       animating = false;
-    }, SNAP_MS + 30);
+    };
+    requestAnimationFrame(step);
   }
 
   perf.addEventListener('touchstart', e => {
