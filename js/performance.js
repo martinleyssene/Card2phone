@@ -97,13 +97,62 @@ function launch(skipReady) {
   if (!state.selectedObject) { alert('Sélectionne un objet !'); return; }
   if (skipReady) {
     readyPose = null;
-  } else if (state.settings.readyMode && state.sensorPermission && state.settings.parallax) {
+    startPerformance();
+    return;
+  }
+  // Shake ou parallaxe voulus mais capteurs refusés : une page l'explique d'abord
+  if (sensorsMissing()) { showSensorPage(); return; }
+  afterSensors();
+}
+
+function sensorsMissing() {
+  return (('shake' in state.triggers) || state.settings.parallax) && !state.sensorPermission;
+}
+
+// Étape suivante : page « Prêt » si elle est utile, sinon directement le tour.
+function afterSensors() {
+  if (state.settings.readyMode && state.sensorPermission && state.settings.parallax) {
     showReadyPage();
     return;
-  } else {
-    readyPose = null;
   }
+  readyPose = null;
   startPerformance();
+}
+
+// ── PAGE « CAPTEURS REFUSÉS » ──
+// Le tour continue sans les capteurs ; la page dit simplement ce qui sera désactivé.
+function showSensorPage() {
+  const page = document.getElementById('sensor-page');
+  if (!page) { afterSensors(); return; }
+  const txt = document.getElementById('sensor-text');
+  if (txt) {
+    const lost = [];
+    if ('shake' in state.triggers) lost.push("le déclencheur « Shake »");
+    if (state.settings.parallax) lost.push('le parallaxe (le mouvement des objets quand tu inclines le téléphone)');
+    let t = "L'accès aux capteurs de mouvement n'est pas autorisé. Sans lui : " + lost.join(' et ') + ' ne fonctionnera pas pendant ce tour.';
+    if (Object.keys(state.triggers).every(k => k === 'shake')) {
+      t += " Comme le shake est ton seul déclencheur, un toucher au centre de l'écran fera apparaître l'objet à la place.";
+    }
+    txt.textContent = t;
+  }
+  page.style.display = 'flex';
+}
+
+function sensorPageContinue() {
+  const page = document.getElementById('sensor-page');
+  if (page) page.style.display = 'none';
+  afterSensors();
+}
+
+function sensorPageRetry() {
+  requestSensorPermissions().then(() => {
+    if (state.sensorPermission) sensorPageContinue();
+  });
+}
+
+function sensorPageCancel() {
+  const page = document.getElementById('sensor-page');
+  if (page) page.style.display = 'none';
 }
 
 // ── PAGE « PRÊT » ──
