@@ -15,6 +15,14 @@ function renderObjects() {
     const img = document.createElement('img');
     img.src = obj.src;
     img.alt = obj.name;
+    // Image illisible (import raté d'une ancienne version) : on le dit, et un toucher
+    // propose de la supprimer au lieu de laisser un cadre cassé.
+    img.onerror = () => {
+      div.innerHTML = '';
+      div.style.cssText = 'font-size:11px;color:#c66;text-align:center;padding:6px;';
+      div.textContent = 'Image illisible — toucher pour supprimer';
+      div.onclick = () => deleteObject(obj.id);
+    };
     div.appendChild(img);
     grid.appendChild(div);
   });
@@ -25,6 +33,15 @@ function renderObjects() {
   grid.appendChild(addBtn);
   // Garde la liste « objet pour chaque déclencheur » à jour (après un import, etc.)
   if (typeof renderTriggerObjects === 'function') renderTriggerObjects();
+}
+
+function deleteObject(id) {
+  const obj = state.objects.find(o => o.id === id);
+  if (!obj || !confirm('Supprimer « ' + obj.name + ' » ?')) return;
+  state.objects = state.objects.filter(o => o.id !== id);
+  if (state.selectedObject && state.selectedObject.id === id) state.selectedObject = state.objects[0] || null;
+  saveToStorage();
+  renderObjects();
 }
 
 function selectObject(obj) {
@@ -45,61 +62,81 @@ function openSizePreview() {
   if (!state.selectedObject) { alert('Sélectionne un objet d\'abord !'); return; }
   const page = document.getElementById('size-preview-page');
   const img = document.getElementById('size-preview-img');
-  const slider = document.getElementById('size-slider-preview');
-  const val = document.getElementById('size-slider').value;
   img.src = state.selectedObject.src;
-  const freshObj = state.objects.find(o => o.id === state.selectedObject.id);
-  const realSize = freshObj ? freshObj.realSize : state.selectedObject.realSize;
-  state.selectedObject.realSize = realSize;
-  const baseWidth = realSize ? realSize : 60;
-  const scale = val / 100;
-  img.style.width = '60vmin';
-  img.style.transform = `scale(${(scale * baseWidth * SIZE_CALIBRATION) / 100})`;
-  img.style.transformOrigin = 'center center';
-  slider.value = val;
-  document.getElementById('size-val-preview').textContent = val + '%';
-  document.getElementById('size-input-preview').value = val;
-  const resetBtn = document.getElementById('reset-size-btn');
-  resetBtn.style.opacity = realSize ? '1' : '0.3';
-  resetBtn.style.pointerEvents = realSize ? 'all' : 'none';
+  setPreviewPercent(parseFloat(document.getElementById('size-slider').value) || 100, false);
   page.style.display = 'flex';
+}
+
+// ── RÉGLAGE DE LA TAILLE AU PINCH ZOOM ──
+// On pince l'image avec deux doigts pour choisir sa taille (en % du « 100 % » de l'objet).
+// « Valider » fait de la taille affichée le nouveau 100 % de l'objet (sa taille réelle) ;
+// fermer la page garde simplement le pourcentage choisi.
+function previewBaseWidth() {
+  const o = state.objects.find(x => state.selectedObject && x.id === state.selectedObject.id);
+  return ((o && o.realSize) || (state.selectedObject && state.selectedObject.realSize)) || 60;
+}
+
+function previewScaleFor(pct) {
+  return (pct / 100 * previewBaseWidth() * SIZE_CALIBRATION) / 100;
+}
+
+// Affiche l'objet à pct % et met le curseur caché d'accord (c'est lui que le reste de l'appli lit)
+function setPreviewPercent(pct, save) {
+  pct = Math.min(Math.max(Math.round(pct), 10), 250);
+  const img = document.getElementById('size-preview-img');
+  img.style.width = '60vmin';
+  img.style.transform = `scale(${previewScaleFor(pct)})`;
+  img.style.transformOrigin = 'center center';
+  document.getElementById('size-val-preview').textContent = pct + '%';
+  document.getElementById('size-slider').value = pct;
+  document.getElementById('size-val').textContent = pct + '%';
+  if (save) saveToStorage();
+  return pct;
+}
+
+// « Valider » : la taille affichée devient le 100 % de cet objet
+function validateSize() {
+  if (!state.selectedObject) return;
+  const pct = parseFloat(document.getElementById('size-slider').value) || 100;
+  const newReal = Math.max(1, Math.round(previewScaleFor(pct) * 100 / SIZE_CALIBRATION * 10) / 10);
+  const obj = state.objects.find(o => o.id === state.selectedObject.id);
+  if (obj) obj.realSize = newReal;
+  state.selectedObject.realSize = newReal;
+  setPreviewPercent(100, true);
+}
+
+function setupSizePinch() {
+  const page = document.getElementById('size-preview-page');
+  if (!page) return;
+  let startDist = 0, startPct = 100;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  page.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      startDist = dist(e.touches);
+      startPct = parseFloat(document.getElementById('size-slider').value) || 100;
+    }
+  }, { passive: true });
+  page.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && startDist > 0) {
+      e.preventDefault();
+      setPreviewPercent(startPct * dist(e.touches) / startDist, false);
+    }
+  }, { passive: false });
+  page.addEventListener('touchend', e => {
+    if (startDist > 0 && e.touches.length < 2) { startDist = 0; saveToStorage(); }
+  }, { passive: true });
 }
 
 function closeSizePreview() {
   document.getElementById('size-preview-page').style.display = 'none';
 }
 
-function updateSizeFromPreview(val) {
-  const freshObj = state.objects.find(o => o.id === state.selectedObject?.id);
-  const realSize = freshObj?.realSize ?? state.selectedObject?.realSize;
-  const baseWidth = realSize ? realSize : 60;
-  const scale = val / 100;
-  const img = document.getElementById('size-preview-img');
-  img.style.width = '60vmin';
-  img.style.transform = `scale(${(scale * baseWidth * SIZE_CALIBRATION) / 100})`;
-  img.style.transformOrigin = 'center center';
-  document.getElementById('size-val-preview').textContent = val + '%';
-  document.getElementById('size-input-preview').value = val;
-  document.getElementById('size-slider').value = val;
-  document.getElementById('size-val').textContent = val + '%';
-  saveToStorage();
-}
-
 function resetSize() {
   if (!state.selectedObject) return;
-  const defaultObj = state.objects.find(o => o.id === state.selectedObject.id);
-  const realSize = defaultObj?.realSize;
-  if (!realSize) return;
-  const slider = document.getElementById('size-slider-preview');
-  slider.value = 100;
-  updateSizeFromPreview(100);
+  setPreviewPercent(100, true);
 }
 
-function updateSizeFromInput(val) {
-  val = Math.min(Math.max(parseInt(val) || 10, 10), 250);
-  document.getElementById('size-slider-preview').value = val;
-  updateSizeFromPreview(val);
-}
+setupSizePinch();
 
 // ── VITESSE DE SORTIE (test) ──
 function updateExitSpeed() {
@@ -152,21 +189,64 @@ function importObject() {
   document.getElementById('import-input').click();
 }
 
-function handleImport(input) {
-  const files = Array.from(input.files);
-  if (!files.length) return;
-  files.forEach((file, i) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const obj = { id: Date.now() + i, name: file.name, src: e.target.result };
-      state.objects.push(obj);
-      if (i === files.length - 1) {
-        selectObject(obj);
-        saveToStorage();
-        renderObjects();
+// Image importée : on la relit dans un canvas, puis on la ré-encode proprement. Ça règle
+// les images illisibles (format ou type de fichier mal reconnu : l'image est alors
+// refusée AVANT d'être enregistrée, au lieu d'échouer plus tard) et réduit leur poids
+// (le stockage du téléphone est limité à ~5 Mo pour toute l'appli).
+// PNG / WebP / GIF gardent leur transparence (sortie PNG) ; le reste sort en JPEG.
+const IMPORT_MAX_SIDE = 1200; // plus grand côté maximal, en pixels
+
+function readImageAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const nw = im.naturalWidth, nh = im.naturalHeight;
+        if (!nw || !nh) throw new Error('empty');
+        const scale = Math.min(1, IMPORT_MAX_SIDE / Math.max(nw, nh));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(nw * scale));
+        c.height = Math.max(1, Math.round(nh * scale));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        const keepAlpha = /png|webp|gif/i.test(file.type) || /\.(png|webp|gif)$/i.test(file.name);
+        resolve(keepAlpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9));
+      } catch (e) {
+        reject(e);
+      } finally {
+        URL.revokeObjectURL(url);
       }
     };
-    reader.readAsDataURL(file);
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    im.src = url;
   });
+}
+
+async function handleImport(input) {
+  const files = Array.from(input.files);
   input.value = '';
+  if (!files.length) return;
+  const failed = [];
+  let last = null;
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    try {
+      const src = await readImageAsDataUrl(file);
+      const obj = { id: Date.now() + i, name: file.name, src: src };
+      state.objects.push(obj);
+      if (!saveToStorage()) {
+        // Stockage plein : on n'ajoute pas un objet qui serait perdu au prochain lancement
+        state.objects.pop();
+        alert("Le stockage du téléphone est plein : impossible d'ajouter « " + file.name + ' ». Supprime des objets ou des fonds d\'écran, puis réessaie.');
+        break;
+      }
+      last = obj;
+    } catch (e) {
+      failed.push(file.name);
+    }
+  }
+  if (last) selectObject(last); else renderObjects();
+  if (failed.length) {
+    alert("Image illisible, non importée : " + failed.join(', ') + '. Essaie de l\'exporter en PNG ou JPEG.');
+  }
 }
