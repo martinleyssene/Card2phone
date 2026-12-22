@@ -221,7 +221,7 @@ async function startPerformance() {
   // Fond d'écran
   const wpIndex = state.wallpapers.findIndex(w => w !== null);
   if (wpIndex !== -1) {
-    document.getElementById('wallpaper').style.backgroundImage = `url(${state.wallpapers[wpIndex]})`;
+    layoutWallpaper(document.getElementById('wallpaper'), state.wallpapers[wpIndex]);
     // Premier fond non vide = première page de la liste filtrée (celle du swipe)
     state.currentWallpaper = 0;
   }

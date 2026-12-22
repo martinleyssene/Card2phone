@@ -455,7 +455,7 @@ function setupWallpaperSwipe() {
     const idx = curIndex + dir;
     hasNeighbour = idx >= 0 && idx < wps.length;
     if (hasNeighbour) {
-      nextEl.style.backgroundImage = `url(${wps[idx]})`;
+      layoutWallpaper(nextEl, wps[idx]);
       nextEl.style.display = 'block';
     } else {
       nextEl.style.display = 'none';
@@ -493,7 +493,7 @@ function setupWallpaperSwipe() {
       if (commit) {
         curIndex = curIndex + dir;
         state.currentWallpaper = curIndex;
-        curEl.style.backgroundImage = nextEl.style.backgroundImage;
+        layoutWallpaper(curEl, wallpapers()[curIndex]);
       }
       curEl.style.transform = '';
       nextEl.style.transform = '';
