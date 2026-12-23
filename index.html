@@ -63,21 +63,6 @@
   <p class="section-title">Réglages</p>
   <div class="settings-block">
     <div class="setting-row">
-      <span class="setting-label">Modèle de téléphone</span>
-      <select id="phone-model-select" onchange="onPhoneModelChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;flex:1;max-width:180px"></select>
-    </div>
-    <p id="phone-detect-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
-    <div class="setting-row">
-      <span class="setting-label">Réglage fin position</span>
-      <input type="range" id="wallpaper-finetune" min="-60" max="60" value="0" oninput="onFineTuneChange(this.value)">
-      <span class="setting-value" id="finetune-val">0px</span>
-    </div>
-    <p id="finetune-debug-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
-    <div class="setting-row">
-      <span class="setting-label">Zoom et position du fond</span>
-      <button onclick="openWallpaperAdjust()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Régler</button>
-    </div>
-    <div class="setting-row">
       <span class="setting-label">Parallaxe</span>
       <div class="toggle on" id="toggle-parallax" onclick="toggleSetting(this)"></div>
     </div>
@@ -149,7 +134,7 @@
     <p id="trigger-hint" style="display:none;font-size:11px;color:#e0a020;margin:10px 0 0;"></p>
   </div>
 
-  <p class="section-title">Fonds d'écran (optionnel)</p>
+  <p class="section-title">Fonds d'écran</p>
   <div class="settings-block">
     <div class="setting-row">
       <span class="setting-label">Fond 1</span>
@@ -168,6 +153,21 @@
       <span class="setting-value" id="wp3-name">Non défini</span>
       <input type="file" id="wp3-input" accept="image/*" style="display:none" onchange="loadWallpaper(3,this)">
       <button onclick="document.getElementById('wp3-input').click()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Choisir</button>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">Modèle de téléphone</span>
+      <select id="phone-model-select" onchange="onPhoneModelChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;flex:1;max-width:180px"></select>
+    </div>
+    <p id="phone-detect-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
+    <div class="setting-row">
+      <span class="setting-label">Réglage fin position</span>
+      <input type="range" id="wallpaper-finetune" min="-60" max="60" value="0" oninput="onFineTuneChange(this.value)">
+      <span class="setting-value" id="finetune-val">0px</span>
+    </div>
+    <p id="finetune-debug-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
+    <div class="setting-row">
+      <span class="setting-label">Zoom et position du fond</span>
+      <button onclick="openWallpaperAdjust()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Régler</button>
     </div>
   </div>
   <button onclick="localStorage.clear(); location.reload();" style="width:100%;padding:12px;background:#333;color:#fff;border:none;border-radius:14px;font-size:14px;margin-bottom:8px">Réinitialiser les paramètres</button>
