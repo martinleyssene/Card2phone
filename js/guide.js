@@ -15,21 +15,21 @@ const GUIDE_PAGES = [
     title: '1. Tes objets',
     text: [
       "Touche le « + » dans « Objet à faire apparaître » pour importer des images (cartes, pièces...). Utilise de préférence des images détourées (PNG fond transparent).",
-      "Touche un objet pour le sélectionner. Le réglage « Taille » ouvre un aperçu pour le mettre à la taille réelle de l'objet."
+      "Touche un objet pour le sélectionner. Dans « Taille », touche « Régler », pince l'image avec deux doigts pour choisir sa taille, puis « Valider » pour en faire le 100 % de l'objet."
     ]
   },
   {
     title: '2. Le faux fond d\'écran',
     text: [
-      "Dans « Fonds d'écran », choisis jusqu'à 3 captures d'écran de ton vrai écran d'accueil. Pendant le tour, balaie l'écran vers la gauche ou la droite pour changer de page.",
-      "Choisis ton modèle de téléphone dans « Réglages » et ajuste la position avec « Réglage fin » si le fond ne colle pas exactement."
+      "Dans « Fonds d'écran », choisis jusqu'à 3 captures d'écran de ton vrai écran d'accueil. Pendant le tour, balaie l'écran vers la gauche ou la droite pour changer de page (sans boucle : la dernière page ne revient pas à la première).",
+      "Dans la même section, choisis ton modèle de téléphone, ajuste le bandeau noir du haut avec « Réglage fin », et cale le fond sur ton vrai écran avec « Zoom et position du fond » (pince et glisse)."
     ]
   },
   {
     title: '3. Les déclencheurs',
     text: [
       "Un déclencheur, c'est ce qui fait apparaître l'objet : secouer le téléphone (Shake), ou toucher un coin ou le centre de l'écran.",
-      "Tu peux en activer plusieurs en même temps. Le shake et le parallaxe ont besoin de l'autorisation des capteurs : l'appli la demande au lancement."
+      "Tu peux en activer plusieurs en même temps. Le shake et le parallaxe ont besoin de l'autorisation des capteurs : l'appli la demande au lancement. Si tu refuses, le tour continue sans eux (un toucher au centre remplace le shake s'il était seul)."
     ]
   },
   {
@@ -43,7 +43,7 @@ const GUIDE_PAGES = [
     title: '5. Les routines',
     text: [
       "Une routine enregistre un tour complet : une suite d'étapes (objet, nombre de répétitions, déclencheurs) et tous les réglages.",
-      "Touche « + Nouvelle routine », ajoute des étapes, règle les options, puis « Lancer la routine ». Chaque routine a ses propres réglages."
+      "Touche « + Nouvelle routine », ajoute des étapes, règle les options, puis « Lancer la routine ». Chaque routine a ses propres réglages. C'est aussi là que tu choisis un objet différent pour chaque déclencheur."
     ]
   },
   {
