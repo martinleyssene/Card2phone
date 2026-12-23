@@ -22,7 +22,7 @@ const GUIDE_PAGES = [
     title: '2. Le faux fond d\'écran',
     text: [
       "Dans « Fonds d'écran », choisis jusqu'à 3 captures d'écran de ton vrai écran d'accueil. Pendant le tour, balaie l'écran vers la gauche ou la droite pour changer de page (sans boucle : la dernière page ne revient pas à la première).",
-      "Dans la même section, choisis ton modèle de téléphone, ajuste le bandeau noir du haut avec « Réglage fin », et cale le fond sur ton vrai écran avec « Zoom et position du fond » (pince et glisse)."
+      "Dans la même section, choisis ton modèle de téléphone, ajuste le bandeau noir du haut pour masquer la barre de l'heure et de la batterieavec « Réglage fin », et cale le fond sur ton vrai écran avec « Zoom et position du fond » (pince et glisse)."
     ]
   },
   {
