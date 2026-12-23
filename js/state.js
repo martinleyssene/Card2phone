@@ -40,7 +40,8 @@ const state = {
   sensorPermission: false,
   settings: {
     parallax: true, vibration: true, sound: false,
-    wakelock: true, repeat: false, zoomLock: false, exitThreshold: 80
+    wakelock: true, zoomLock: false, exitThreshold: 80, readyMode: true,
+    lockMode: false, unlockZone: 'tap-tl'
   }
 };
 
@@ -126,6 +127,6 @@ window.onload = () => {
   // swipe à 3 doigts), donc pas besoin de limite de temps : s'il est encore
   // présent, c'est qu'on était bien en train de préparer/faire un tour.
   if (localStorage.getItem('mp_inPerformance') === '1' && state.selectedObject) {
-    launch();
+    launch(true);
   }
 };

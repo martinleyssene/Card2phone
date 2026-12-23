@@ -145,8 +145,8 @@ function parallaxBoost(amp) {
 // inclinaison égale il parcourt donc beaucoup plus de pixels qu'un gros et
 // paraît bien trop rapide. On réduit donc son « gain » : à inclinaison égale,
 // il glisse moins vite (et peut toujours atteindre les bords).
-const SMALL_REFERENCE_HALF = 100; // demi-taille (px) à partir de laquelle le gain est normal
-const MIN_SMALL_GAIN = 0.4;       // gain d'un tout petit objet (0.4 = 2,5x plus lent)
+const SMALL_REFERENCE_HALF = 90;  // demi-taille (px) à partir de laquelle le gain est normal
+const MIN_SMALL_GAIN = 0.5;       // gain d'un tout petit objet (0.5 = 2x plus lent)
 
 function parallaxGains(halfW, halfH, ampX, ampY) {
   const avgHalf = (halfW + halfH) / 2;
@@ -250,7 +250,28 @@ function marbleStep(axis, offset, norm, amp, gain, minOff, maxOff, dt) {
   return next;
 }
 
+// Historique des dernières mesures d'inclinaison (~1,5 s). Au shake, l'inclinaison
+// « à l'instant du déclencheur » est faussée par la secousse elle-même : on prend
+// celle d'un instant plus tôt, quand le téléphone était encore stable.
+const tiltHistory = [];
+function poseBeforeShake() {
+  const cutoff = performance.now() - 350;
+  for (let i = tiltHistory.length - 1; i >= 0; i--) {
+    if (tiltHistory[i].t <= cutoff) return { g: tiltHistory[i].g, b: tiltHistory[i].b };
+  }
+  return { g: lastGamma, b: lastBeta };
+}
+
+// Arrête la boucle du parallaxe et son écoute du capteur. Sans ça, chaque lancement
+// en ajoutait une de plus (qui tournaient toutes en même temps sur la même carte :
+// vitesse et rebonds multipliés).
+let parallaxCleanup = null;
+function stopParallax() {
+  if (parallaxCleanup) { parallaxCleanup(); parallaxCleanup = null; }
+}
+
 function setupParallax() {
+  stopParallax();
   let animFrame = null;
   let lastFrameTime = 0;
   let lastOrientationTime = 0;
@@ -267,12 +288,22 @@ function setupParallax() {
     const nowT = performance.now();
     const frames = lastFrameTime ? Math.min((nowT - lastFrameTime) / 16.667, 3) : 1;
     lastFrameTime = nowT;
-    if (!state.objectVisible || isDragging) { resetBounce(); return; }
+    // Rien ne bouge tant que l'objet est caché, qu'on le tient au doigt, ou qu'on
+    // attend que sa nouvelle image soit prête (revealPending)
+    if (!state.objectVisible || isDragging || revealPending) { resetBounce(); return; }
 
     const { halfW, halfH } = getObjectHalfSize();
-    const minX = halfW, maxX = window.innerWidth - halfW;
     const statusH = computeStatusBarHeight();
-    const minY = halfH + statusH, maxY = window.innerHeight - halfH;
+    // Bornes de déplacement du CENTRE de l'objet. Objet plus petit que l'écran :
+    // de bord à bord. Objet plus grand que l'écran sur un axe, les bornes s'inversent
+    // (min > max) : on les remet dans l'ordre, et l'objet glisse alors entre « son bord
+    // gauche touche le bord de l'écran » et « son bord droit touche l'autre bord »,
+    // donc sans jamais laisser de vide. (Avant, ces bornes inversées collaient les
+    // grands objets au bord gauche, bloqués jusqu'au dézoom.)
+    const edgeX1 = halfW, edgeX2 = window.innerWidth - halfW;
+    const edgeY1 = halfH + statusH, edgeY2 = window.innerHeight - halfH;
+    const minX = Math.min(edgeX1, edgeX2), maxX = Math.max(edgeX1, edgeX2);
+    const minY = Math.min(edgeY1, edgeY2), maxY = Math.max(edgeY1, edgeY2);
     // La ZONE de déplacement va d'un bord à l'autre de l'écran, quelle que
     // soit la taille de l'objet (un tilt à fond amène toujours l'objet au
     // bord réel de l'écran).
@@ -280,7 +311,7 @@ function setupParallax() {
     const ampY = (maxY - minY) / 2;
 
     let targetX, targetY;
-    if (isParallaxAllowed() && state.settings.parallax) {
+    if (state.settings.parallax) {
       // Effet « bille » : dragOffsetX/Y est la position de la carte (écart par
       // rapport au centre de l'écran). À chaque image, elle avance selon
       // l'inclinaison actuelle du téléphone, puis les bords de l'écran l'arrêtent.
@@ -298,7 +329,7 @@ function setupParallax() {
       targetX = window.innerWidth / 2 + dragOffsetX;
       targetY = window.innerHeight / 2 + dragOffsetY;
     }
-    // Sécurité : jamais en dehors des bords réels de l'objet/écran
+    // Sécurité : jamais en dehors des bornes ci-dessus (bornes toujours dans l'ordre)
     targetX = Math.min(Math.max(targetX, minX), maxX);
     targetY = Math.min(Math.max(targetY, minY), maxY);
 
@@ -319,11 +350,14 @@ function setupParallax() {
     img.style.transform = `translate(-50%, -50%) scale(${currentScale})`;
   }
 
-  window.addEventListener('deviceorientation', e => {
+  const onOrientation = e => {
     const gammaRaw = e.gamma || 0;
     const betaRaw = e.beta || 0;
     lastGamma = gammaRaw;
     lastBeta = betaRaw;
+    const tNow = performance.now();
+    tiltHistory.push({ t: tNow, g: gammaRaw, b: betaRaw });
+    while (tiltHistory.length && tNow - tiltHistory[0].t > 1500) tiltHistory.shift();
     // Temps réel entre deux mesures du capteur, en secondes
     const nowMs = performance.now();
     const gapSec = lastOrientationTime ? (nowMs - lastOrientationTime) / 1000 : 0;
@@ -331,7 +365,9 @@ function setupParallax() {
     const dtSec = gapSec > 0 ? Math.min(Math.max(gapSec, 0.004), 0.1) : 1 / 60;
     // On continue de suivre l'inclinaison même pendant un drag au doigt : au
     // relâchement, la carte repart alors avec la bonne valeur, pas une ancienne.
-    if (!state.objectVisible) return;
+    // Avec une position « Prêt » fixe, on suit l'inclinaison même objet caché : la
+    // carte repart alors tout de suite avec la bonne valeur à l'apparition.
+    if (!state.objectVisible && !readyPose) return;
     // Inclinaison par rapport à la position de départ, plafonnée pour qu'un
     // grand geste ne rende pas la carte trop rapide.
     const normX = Math.min(Math.max((gammaRaw - baselineGamma) / MAX_TILT_X, -MARBLE_MAX_NORM), MARBLE_MAX_NORM);
@@ -367,35 +403,153 @@ function setupParallax() {
         `dragOffsetX: ${dragOffsetX.toFixed(0)}  dragOffsetY: ${dragOffsetY.toFixed(0)}\n` +
         `parallaxAllowed: ${isParallaxAllowed()}  toggle: ${state.settings.parallax}`;
     }
-  });
+  };
+  window.addEventListener('deviceorientation', onOrientation);
 
   animFrame = requestAnimationFrame(animate);
+  parallaxCleanup = () => {
+    cancelAnimationFrame(animFrame);
+    window.removeEventListener('deviceorientation', onOrientation);
+  };
 }
 
 // ── SWIPE FOND D'ÉCRAN (1 doigt) ──
+// Changement de page « façon iOS » : le fond suit le doigt, la page voisine arrive
+// juste à côté, puis le mouvement se termine tout seul en décélérant (ou revient en
+// arrière si le geste était trop court). Deux calques : #wallpaper (page affichée) et
+// #wallpaper-next (page voisine, cachée en dehors d'un glissement).
+let wallpaperSwipeReady = false;
+let wallpaperImages = []; // fonds préchargés et décodés : pas de blanc pendant le glissement
+
 function setupWallpaperSwipe() {
   const perf = document.getElementById('performance-page');
-  let startX = 0, startY = 0, fingers = 0;
+  const curEl = document.getElementById('wallpaper');
+  const nextEl = document.getElementById('wallpaper-next');
+  if (!perf || !curEl || !nextEl) return;
+  // Préchargement refait à chaque lancement (les fonds ont pu changer)
+  wallpaperImages = state.wallpapers.filter(w => w !== null).map(src => {
+    const im = new Image();
+    im.src = src;
+    if (im.decode) im.decode().catch(() => {});
+    return im;
+  });
+  // Les écouteurs ne sont ajoutés qu'une fois (sinon chaque lancement en ajouterait
+  // d'autres et un seul glissement changerait plusieurs fois de page)
+  if (wallpaperSwipeReady) return;
+  wallpaperSwipeReady = true;
+
+  const SNAP_MS = 260;
+  // Pas de boucle : on ne peut pas passer de la dernière page à la première (ni
+  // l'inverse). Au bout de la liste, la page résiste puis revient.
+  const EDGE_RESISTANCE = 0.25; // part du mouvement du doigt suivie quand il n'y a pas de page voisine
+  const COMMIT_RATIO = 0.25;   // part de la largeur à dépasser pour changer de page
+  const COMMIT_SPEED = 0.5;    // px/ms : un geste rapide change de page même s'il est court
+  const wallpapers = () => state.wallpapers.filter(w => w !== null);
+  let tracking = false, horizontal = false, animating = false;
+  let startX = 0, startY = 0, startT = 0, dx = 0, dir = 0, curIndex = 0;
+  let hasNeighbour = false;
+
+  function showNeighbour(d) {
+    const wps = wallpapers();
+    dir = d;
+    const idx = curIndex + dir;
+    hasNeighbour = idx >= 0 && idx < wps.length;
+    if (hasNeighbour) {
+      layoutWallpaper(nextEl, wps[idx]);
+      nextEl.style.display = 'block';
+    } else {
+      nextEl.style.display = 'none';
+    }
+  }
+
+  // Place les deux pages pour un décalage x de la page affichée. La page voisine
+  // déborde de f px sur l'autre et son bord devient transparent sur ces f px (masque) :
+  // c'est ce fondu qui efface la ligne de jonction. f vaut 0 au début et à la fin du
+  // glissement (pas de bande parasite), et est maximal au milieu.
+  function place(x) {
+    const w = window.innerWidth;
+    curEl.style.transform = `translate3d(${x}px,0,0)`;
+    if (hasNeighbour) nextEl.style.transform = `translate3d(${x + (dir > 0 ? w : -w)}px,0,0)`;
+  }
+
+  // Fin du geste : on anime nous-mêmes le mouvement (image par image) pour que le
+  // fondu suive, en décélérant vers la fin. commit = on change de page, sinon retour.
+  function settle(commit) {
+    tracking = false;
+    if (!horizontal || dir === 0) { horizontal = false; return; }
+    if (!hasNeighbour) commit = false;
+    animating = true;
+    const w = window.innerWidth;
+    const from = dx;
+    const to = commit ? -dir * w : 0;
+    const t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / SNAP_MS);
+      const eased = 1 - Math.pow(1 - t, 3);
+      place(from + (to - from) * eased);
+      if (t < 1) { requestAnimationFrame(step); return; }
+      // La page voisine devient la page affichée : même image au même endroit,
+      // donc aucun à-coup quand on remet les calques à zéro.
+      if (commit) {
+        curIndex = curIndex + dir;
+        state.currentWallpaper = curIndex;
+        layoutWallpaper(curEl, wallpapers()[curIndex]);
+      }
+      curEl.style.transform = '';
+      nextEl.style.transform = '';
+      nextEl.style.display = 'none';
+      horizontal = false;
+      dir = 0;
+      animating = false;
+    };
+    requestAnimationFrame(step);
+  }
 
   perf.addEventListener('touchstart', e => {
-    fingers = e.touches.length;
+    const wps = wallpapers();
+    if (animating || e.touches.length !== 1 || state.objectVisible || wps.length < 2) {
+      tracking = false;
+      return;
+    }
+    tracking = true;
+    horizontal = false;
+    dir = 0;
+    dx = 0;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
+    startT = Date.now();
+    curIndex = ((state.currentWallpaper % wps.length) + wps.length) % wps.length;
   }, { passive: true });
 
-  perf.addEventListener('touchend', e => {
-    if (fingers !== 1 || state.objectVisible) return;
-    const dx = e.changedTouches[0].clientX - startX;
-    const dy = e.changedTouches[0].clientY - startY;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
-      const wps = state.wallpapers.filter(w => w !== null);
-      if (wps.length > 1) {
-        state.currentWallpaper = (state.currentWallpaper + (dx < 0 ? 1 : -1) + wps.length) % wps.length;
-        document.getElementById('wallpaper').style.backgroundImage = `url(${wps[state.currentWallpaper]})`;
-      }
+  perf.addEventListener('touchmove', e => {
+    if (!tracking) return;
+    // Un 2e doigt, ou un objet qui apparaît en cours de route : on annule en douceur
+    if (e.touches.length !== 1 || state.objectVisible) { settle(false); return; }
+    const x = e.touches[0].clientX - startX;
+    const y = e.touches[0].clientY - startY;
+    if (!horizontal) {
+      if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
+      if (Math.abs(y) > Math.abs(x)) { tracking = false; return; } // geste plutôt vertical
+      horizontal = true;
+      dir = 0;
     }
-    fingers = 0;
+    // Le sens peut changer en cours de glissement : on change alors de page voisine
+    const d = x < 0 ? 1 : -1;
+    if (d !== dir) showNeighbour(d);
+    dx = hasNeighbour ? x : x * EDGE_RESISTANCE;
+    place(dx);
   }, { passive: true });
+
+  const onEnd = () => {
+    if (!tracking || !horizontal) { tracking = false; return; }
+    const dt = Math.max(1, Date.now() - startT);
+    const speed = Math.abs(dx) / dt;
+    const commit = Math.abs(dx) > window.innerWidth * COMMIT_RATIO ||
+                   (speed > COMMIT_SPEED && Math.abs(dx) > 30);
+    settle(commit);
+  };
+  perf.addEventListener('touchend', onEnd, { passive: true });
+  perf.addEventListener('touchcancel', () => settle(false), { passive: true });
 }
 
 // ── SWIPE 3 DOIGTS VERS LE BAS ──

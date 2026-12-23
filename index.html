@@ -12,8 +12,17 @@
 
 <!-- SÉLECTION -->
 <div id="selection-page">
-  <h1>MagicPhone</h1>
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+    <h1 style="margin-bottom:0;">MagicPhone</h1>
+    <button onclick="openGuide()" aria-label="Guide d'utilisation" style="flex:none;width:34px;height:34px;border-radius:50%;background:none;border:2px solid #aaa;color:#aaa;font-size:18px;font-weight:700;font-family:Georgia,serif;font-style:italic;line-height:1;padding:0;">i</button>
+  </div>
   <p class="subtitle">Configure ton tour avant de performer</p>
+
+  <p class="section-title">Routines</p>
+  <div class="settings-block">
+    <div id="routine-list"></div>
+    <button onclick="createRoutine()" style="width:100%;padding:12px;background:#222;color:#fff;border:none;border-radius:10px;font-size:14px;margin-top:6px">+ Nouvelle routine</button>
+  </div>
 
   <p class="section-title">Objet à faire apparaître</p>
   <div class="objects-grid" id="objects-grid">
@@ -54,17 +63,6 @@
   <p class="section-title">Réglages</p>
   <div class="settings-block">
     <div class="setting-row">
-      <span class="setting-label">Modèle de téléphone</span>
-      <select id="phone-model-select" onchange="onPhoneModelChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;flex:1;max-width:180px"></select>
-    </div>
-    <p id="phone-detect-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
-    <div class="setting-row">
-      <span class="setting-label">Réglage fin position</span>
-      <input type="range" id="wallpaper-finetune" min="-60" max="60" value="0" oninput="onFineTuneChange(this.value)">
-      <span class="setting-value" id="finetune-val">0px</span>
-    </div>
-    <p id="finetune-debug-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
-    <div class="setting-row">
       <span class="setting-label">Parallaxe</span>
       <div class="toggle on" id="toggle-parallax" onclick="toggleSetting(this)"></div>
     </div>
@@ -86,9 +84,24 @@
       <div class="toggle on" id="toggle-wakelock" onclick="toggleSetting(this)"></div>
     </div>
     <div class="setting-row">
-      <span class="setting-label">Mode répétition</span>
-      <div class="toggle" id="toggle-repeat" onclick="toggleSetting(this)"></div>
+      <span class="setting-label">Page « Prêt » avant le tour</span>
+      <div class="toggle on" id="toggle-readyMode" onclick="toggleSetting(this)"></div>
     </div>
+    <div class="setting-row">
+      <span class="setting-label">Verrouillage avant le tour</span>
+      <div class="toggle" id="toggle-lockMode" onclick="toggleSetting(this)"></div>
+    </div>
+    <div class="setting-row">
+      <span class="setting-label">Toucher pour déverrouiller</span>
+      <select id="unlock-zone-select" onchange="onUnlockZoneChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;max-width:170px">
+        <option value="tap-tl">Coin haut gauche</option>
+        <option value="tap-tr">Coin haut droit</option>
+        <option value="tap-bl">Coin bas gauche</option>
+        <option value="tap-br">Coin bas droit</option>
+        <option value="tap-center">Centre</option>
+      </select>
+    </div>
+    <p style="font-size:11px;color:#666;margin:-6px 0 10px;">Si le verrouillage est activé, aucun déclencheur (shake ou toucher) ne marche tant que tu n'as pas touché cette zone. Ce toucher ne fait pas apparaître l'objet, même si la zone est aussi un déclencheur : seuls les suivants le font. Le tour redémarre verrouillé à chaque lancement.</p>
     <div class="setting-row">
       <span class="setting-label">Mode hors ligne</span>
       <button id="offline-btn" onclick="prepareOffline()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Préparer</button>
@@ -119,10 +132,9 @@
       </div>
     </div>
     <p id="trigger-hint" style="display:none;font-size:11px;color:#e0a020;margin:10px 0 0;"></p>
-    <div id="trigger-objects"></div>
   </div>
 
-  <p class="section-title">Fonds d'écran (optionnel)</p>
+  <p class="section-title">Fonds d'écran</p>
   <div class="settings-block">
     <div class="setting-row">
       <span class="setting-label">Fond 1</span>
@@ -142,14 +154,30 @@
       <input type="file" id="wp3-input" accept="image/*" style="display:none" onchange="loadWallpaper(3,this)">
       <button onclick="document.getElementById('wp3-input').click()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Choisir</button>
     </div>
+    <div class="setting-row">
+      <span class="setting-label">Modèle de téléphone</span>
+      <select id="phone-model-select" onchange="onPhoneModelChange()" style="background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:13px;flex:1;max-width:180px"></select>
+    </div>
+    <p id="phone-detect-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
+    <div class="setting-row">
+      <span class="setting-label">Réglage fin position</span>
+      <input type="range" id="wallpaper-finetune" min="-60" max="60" value="0" oninput="onFineTuneChange(this.value)">
+      <span class="setting-value" id="finetune-val">0px</span>
+    </div>
+    <p id="finetune-debug-info" style="font-size:11px;color:#666;margin:-6px 0 10px;"></p>
+    <div class="setting-row">
+      <span class="setting-label">Zoom et position du fond</span>
+      <button onclick="openWallpaperAdjust()" style="background:#222;color:#fff;border:none;padding:6px 12px;border-radius:8px;font-size:13px">Régler</button>
+    </div>
   </div>
   <button onclick="localStorage.clear(); location.reload();" style="width:100%;padding:12px;background:#333;color:#fff;border:none;border-radius:14px;font-size:14px;margin-bottom:8px">Réinitialiser les paramètres</button>
-  <button id="launch-btn" onclick="launch()">Lancer la performance ▶</button>
+  <button id="launch-btn" onclick="launchManual()">Lancer la performance ▶</button>
 </div>
 
 <!-- PERFORMANCE -->
 <div id="performance-page">
   <div id="wallpaper"></div>
+  <div id="wallpaper-next"></div>
   <div id="status-mask"></div>
   <div class="tap-zone" id="tap-tl"></div>
   <div class="tap-zone" id="tap-tr"></div>
@@ -163,17 +191,14 @@
 </div>
 
 <!-- PAGE APERÇU TAILLE -->
-<div id="size-preview-page" style="display:none;position:fixed;inset:0;background:#000;z-index:200;flex-direction:column;align-items:center;justify-content:center;">
+<div id="size-preview-page" style="display:none;position:fixed;inset:0;background:#000;z-index:200;flex-direction:column;align-items:center;justify-content:center;touch-action:none;">
   <button onclick="closeSizePreview()" style="position:fixed;top:30px;right:20px;background:rgba(0,0,0,0.6);border:none;color:#fff;font-size:32px;cursor:pointer;z-index:999;width:50px;height:50px;border-radius:25px;display:flex;align-items:center;justify-content:center;">✕</button>
   <img id="size-preview-img" src="" style="object-fit:contain;max-height:80vh;">
-  <div style="position:absolute;bottom:40px;left:20px;right:20px;">
-    <input type="range" id="size-slider-preview" min="10" max="250" value="100" style="-webkit-appearance:none;appearance:none;width:100%;height:4px;background:#333;border-radius:2px;outline:none;" oninput="updateSizeFromPreview(this.value)">
-<button id="reset-size-btn" onclick="resetSize()" style="margin-top:16px;background:#222;color:#fff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;">Réinitialiser la taille</button>
-    <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;">
-  <input type="number" id="size-input-preview" min="10" max="250" value="100" style="width:70px;background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:6px;font-size:16px;text-align:center;" oninput="updateSizeFromInput(this.value)">
-  <span style="color:#fff;font-size:16px;">%</span>
-</div>
-<p style="display:none" id="size-val-preview">100%</p>
+  <div style="position:absolute;bottom:40px;left:20px;right:20px;text-align:center;">
+    <p id="size-val-preview" style="font-size:30px;font-weight:700;color:#fff;">100%</p>
+    <p style="font-size:12px;color:#777;margin:6px 0 16px;">Pince l'écran avec deux doigts pour changer la taille. « Valider » fait de cette taille le nouveau 100 % de l'objet.</p>
+    <button id="validate-size-btn" onclick="validateSize()" style="width:100%;background:#fff;color:#000;border:none;padding:14px;border-radius:12px;font-size:15px;font-weight:600;">Valider : cette taille devient 100 %</button>
+    <button id="reset-size-btn" onclick="resetSize()" style="margin-top:12px;background:#222;color:#fff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;">Revenir à 100 %</button>
   </div>
 </div>
 
@@ -188,6 +213,59 @@
   </div>
 </div>
 
+<!-- RÉGLAGE ZOOM / POSITION DU FOND -->
+<div id="wallpaper-adjust-page" style="display:none;position:fixed;inset:0;background:#000;z-index:250;touch-action:none;overflow:hidden;">
+  <div id="wpadj-bg"></div>
+  <div id="wpadj-mask" style="position:fixed;top:0;left:0;right:0;background:#000;"></div>
+  <div style="position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);background:rgba(0,0,0,0.72);text-align:center;">
+    <p style="font-size:12px;color:#bbb;margin-bottom:10px;">Pince avec deux doigts pour agrandir ou réduire le fond, glisse pour le déplacer. Cale-le sur ton vrai écran.</p>
+    <div style="display:flex;gap:8px;">
+      <button onclick="wallpaperAdjustCancel()" style="flex:1;background:#222;color:#fff;border:none;padding:12px;border-radius:10px;font-size:14px;">Annuler</button>
+      <button onclick="wallpaperAdjustReset()" style="flex:1;background:#222;color:#fff;border:none;padding:12px;border-radius:10px;font-size:14px;">Remettre</button>
+      <button onclick="wallpaperAdjustValidate()" style="flex:1;background:#fff;color:#000;border:none;padding:12px;border-radius:10px;font-size:14px;font-weight:600;">Valider</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE « PRÊT » -->
+<div id="ready-page" style="display:none;position:fixed;inset:0;background:#000;z-index:300;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center;">
+  <p id="ready-name" style="font-size:13px;color:#666;margin-bottom:8px;"></p>
+  <h1 style="font-size:34px;margin-bottom:14px;">Prêt ?</h1>
+  <p style="font-size:15px;color:#aaa;line-height:1.5;max-width:300px;">Tiens ton téléphone dans la position où tu feras le tour, puis touche « Je suis prêt ». Cette position sert de « zéro » pour le mouvement des objets pendant tout le tour.</p>
+  <p id="ready-info" style="font-size:12px;color:#555;margin:18px 0 28px;"></p>
+  <button onclick="confirmReady()" style="width:100%;max-width:300px;padding:18px;background:#fff;color:#000;border:none;border-radius:14px;font-size:17px;font-weight:600;">Je suis prêt ▶</button>
+  <button onclick="cancelReady()" style="margin-top:14px;background:none;color:#888;border:none;padding:10px;font-size:14px;">Annuler</button>
+</div>
+
+<!-- GUIDE D'UTILISATION -->
+<div id="guide-overlay" style="display:none;position:fixed;inset:0;z-index:400;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,0.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);">
+  <div style="width:100%;max-width:340px;max-height:70vh;background:#161616;border:1px solid #333;border-radius:18px;padding:22px 20px 14px;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,0.6);">
+    <h2 id="guide-title" style="font-size:19px;margin:0 0 12px;color:#fff;"></h2>
+    <div id="guide-body" style="flex:1;overflow-y:auto;font-size:14px;line-height:1.5;color:#bbb;"></div>
+    <p id="guide-count" style="text-align:center;font-size:11px;color:#666;margin:10px 0 6px;"></p>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <button id="guide-prev" onclick="guideGo(-1)" aria-label="Page précédente" style="background:#222;color:#fff;border:none;border-radius:10px;width:44px;height:40px;font-size:20px;">‹</button>
+      <button onclick="closeGuide()" style="background:none;color:#888;border:none;font-size:13px;padding:10px;">Passer le guide</button>
+      <button id="guide-next" onclick="guideGo(1)" aria-label="Page suivante" style="background:#222;color:#fff;border:none;border-radius:10px;width:44px;height:40px;font-size:20px;">›</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE « CAPTEURS REFUSÉS » -->
+<div id="sensor-page" style="display:none;position:fixed;inset:0;background:#000;z-index:310;flex-direction:column;align-items:center;justify-content:center;padding:30px;text-align:center;">
+  <h1 style="font-size:28px;margin-bottom:14px;">Capteurs désactivés</h1>
+  <p id="sensor-text" style="font-size:15px;color:#aaa;line-height:1.5;max-width:320px;margin-bottom:26px;"></p>
+  <button onclick="sensorPageContinue()" style="width:100%;max-width:300px;padding:18px;background:#fff;color:#000;border:none;border-radius:14px;font-size:17px;font-weight:600;">Continuer sans ▶</button>
+  <button onclick="sensorPageRetry()" style="width:100%;max-width:300px;margin-top:12px;padding:14px;background:#222;color:#fff;border:none;border-radius:14px;font-size:15px;">Réessayer l'autorisation</button>
+  <button onclick="sensorPageCancel()" style="margin-top:10px;background:none;color:#888;border:none;padding:10px;font-size:14px;">Annuler</button>
+</div>
+
+<!-- PAGE DÉTAIL D'UNE ROUTINE -->
+<div id="routine-page" style="display:none;position:fixed;inset:0;background:#0a0a0a;z-index:200;overflow-y:auto;padding:calc(env(safe-area-inset-top, 0px) + 20px) 20px 30px;">
+  <button onclick="closeRoutinePage()" style="background:#222;color:#fff;border:none;padding:8px 14px;border-radius:10px;font-size:14px;margin-bottom:16px">‹ Retour</button>
+  <div id="routine-page-content"></div>
+</div>
+
 <input type="file" id="import-input" accept="image/*" multiple style="display:none" onchange="handleImport(this)">
 
 <script src="js/state.js"></script>
@@ -198,6 +276,8 @@
 <script src="js/performance.js"></script>
 <script src="js/interactions.js"></script>
 <script src="js/offline.js"></script>
+<script src="js/routines.js"></script>
+<script src="js/guide.js"></script>
 
 </body>
 </html>

@@ -1,5 +1,5 @@
 # MagicPhone — Résumé de reprise du projet
-*(mis à jour le 2026-12-19)*
+*(mis à jour le 2026-12-23)*
 
 Colle ce document dans une nouvelle conversation avec Claude si celle-ci bug.
 
@@ -41,31 +41,46 @@ PWA qui simule un objet (carte, pièce...) apparaissant "derrière" l'écran du 
     - Reprise automatique sur le faux fond d'écran après extinction/rallumage de l'écran (drapeau `mp_inPerformance`)
 - **Détection modèle de téléphone** : fonctionne techniquement (`env(safe-area-inset-top)`) mais renvoie une valeur différente (48px) de celle calibrée manuellement pour l'iPhone 11 (40px) — pas un bug, juste deux définitions différentes de la hauteur de barre de statut. Recommandation : garder "iPhone 11" sélectionné manuellement plutôt que "Auto" sur cet appareil.
 
+## Ajouté du 2026-12-20 au 2026-12-23 (branche `dev`, validé par Martin le 2026-12-23 : « tout est bon »)
+- **Routines** (`js/routines.js`, stockage `mp_routines`, `mp_active_routine`, `mp_sequence`) : le menu « Routines » liste les routines ; toucher un nom ouvre sa page d'édition (création par « + Nouvelle routine »). Une routine = `{ id, name, config }` avec `config` = `{ triggers, sequence, selectedObject, size, speed, exitSpeed, settings }` ; les objets sont retenus par identifiant (pas de copie d'images : limite de ~5 Mo du `localStorage`).
+    - **Étapes** `{ id, count, triggers[] }` : chaque étape a son objet, son nombre de répétitions (1 à 99, ou `'trigger'` = « jusqu'à un autre déclencheur ») et ses déclencheurs (plusieurs possibles ; aucun coché = tous). L'ordre ne sert qu'à départager les étapes qui partagent un déclencheur, il n'est pas obligatoire (`nextSequenceObject` dans `performance.js`)
+    - **Réglages propres à chaque routine**, modifiables dans sa page : taille, vitesses, seuil de sortie, interrupteurs, zone de déverrouillage. Le fond d'écran et le modèle de téléphone ne sont pas dans la routine
+    - La page principale n'a plus de suite d'objets ni de « mode répétition », ni d'objet par déclencheur : le lancement normal affiche l'objet sélectionné pour tous les déclencheurs ; les objets par déclencheur se règlent dans les routines
+- **Autorisations des capteurs** : demandées au lancement (avec ou sans routine), juste avant la page « Prêt ». Si elles sont refusées alors que le shake ou le parallaxe sont voulus, la page « Capteurs désactivés » l'explique (« Continuer sans », « Réessayer », « Annuler ») et le tour continue sans. Si le shake est le seul déclencheur, `tap-center` est ajouté automatiquement
+- **Page « Prêt »** (réglage « Page « Prêt » avant le tour », activé par défaut) : on tient le téléphone en position de tour, la moyenne des 0,4 dernières secondes devient le zéro fixe du parallaxe pour tout le tour (`readyPose`). Sans elle : zéro = inclinaison à l'apparition (pour le shake, celle d'environ 350 ms avant, `poseBeforeShake`)
+- **Verrouillage** (`lockMode`, zone `unlockZone`, défaut coin haut gauche) : tant qu'il est actif, aucun déclencheur ne marche ; toucher la zone de déverrouillage déverrouille sans faire apparaître l'objet, même si la zone est aussi un déclencheur. Repart verrouillé à chaque lancement. Aucun retour sur iPhone (pas de vibration)
+- **Swipe entre fonds d'écran façon iOS** (`setupWallpaperSwipe`) : la page suit le doigt, la voisine arrive sur un 2e calque `#wallpaper-next`, fin du geste animée en décélérant. Pas de boucle (résistance au bout de la liste) ; le fondu entre deux fonds a été retiré (Martin ne l'aimait pas)
+- **Zoom et position du fond** (`layoutWallpaper`, `mp_wpadjust`) : page de réglage au pinch zoom (un doigt déplace, deux doigts zooment, 0,5× à 4×), enregistrée en proportions de l'écran, valable pour tous les fonds. Les réglages du fond sont regroupés dans la section « Fonds d'écran » (fonds, modèle de téléphone, réglage fin du bandeau, zoom/position)
+- **Taille de l'objet au pinch zoom** : plus de curseur ; on pince, « Valider » fait de la taille affichée le nouveau 100 % (`realSize` de l'objet ; pour les objets par défaut, stocké dans `mp_realsizes`)
+- **Import d'images fiabilisé** : chaque image est relue dans un canvas puis ré-encodée (PNG si transparence possible, sinon JPEG, 1200 px max) ; image illisible refusée avec message ; refus si stockage plein (`saveToStorage` renvoie maintenant vrai/faux) ; un objet déjà cassé affiche « Image illisible — toucher pour supprimer ». Cause exacte du cadre blanc « ? » non confirmée
+- **Corrections** : grande carte (plus large que l'écran) bloquée à gauche (bornes inversées, maintenant triées) ; ancien objet visible un instant au changement d'objet (on attend l'image, `whenImageReady`, avec préchargement) ; boucles de parallaxe et écouteurs qui s'empilaient à chaque lancement (`stopParallax`) ; petits objets légèrement plus rapides (`SMALL_REFERENCE_HALF` 90, `MIN_SMALL_GAIN` 0,5) ; marge sous la barre d'état sur la page principale
+- **Guide d'utilisation** : bouton « i » en haut de la page principale, rectangle centré sur fond flou, 8 pages, « Passer le guide » entre les flèches (`js/guide.js`, texte dans `GUIDE_PAGES`)
+
 ## À vérifier / tester par Martin
-- Tout ce qui a été fait jusqu'ici est testé et validé par Martin (parallaxe en effet bille avec inertie et rebond, déclencheurs multiples, mode hors ligne), sauf nouveau souci signalé
-- En cours (2026-12-19) : promouvoir `dev` en stable (`git checkout main`, `git merge dev`, `git push origin main`, puis `git checkout dev` pour continuer ; la branche `dev` est conservée)
+- Tout ce qui est ci-dessus a été validé par Martin le 2026-12-23. Non confirmé explicitement : la carte rouge plus grande que l'écran
+- Promotion `dev` → `main` non faite pour ces ajouts (`git checkout main`, `git merge dev`, `git push origin main`, puis `git checkout dev` ; la branche `dev` est conservée)
 
 ## Backlog
 
-**Objets** : nommer/renommer les objets, retournement au tap, sélection secrète du verso, rotation à deux doigts, taille réelle auto à l'import
+**Objets** : nommer/renommer les objets, retournement au tap, sélection secrète du verso, rotation à deux doigts, taille réelle auto à l'import (aujourd'hui : réglée à la main avec « Valider »)
 
 **Apparition / effets** : 3 modes (fantôme / progressif auto / progressif contrôlé par geste-gyroscope ou souffle-micro), animations d'entrée personnalisables (fondu/glissement/zoom/rotation), effet de brillance, ombre portée
 
-**Interface** : transition fluide style iOS entre fonds d'écran (swipe actuel = changement brut), bouton "utiliser ma dernière capture d'écran" pour le fond d'écran (pas d'API pour auto-détecter une capture d'écran côté web, donc au mieux : sélecteur Photos pré-trié + instructions claires)
+**Interface** : bouton "utiliser ma dernière capture d'écran" pour le fond d'écran (pas d'API pour auto-détecter une capture d'écran côté web, donc au mieux : sélecteur Photos pré-trié + instructions claires)
 
 **Son & Haptique** : son personnalisable, retour haptique personnalisé (court/long/double)
 
-**Performance** : mode "prêt", minuterie discrète, historique des tours
+**Performance** : faire "rouler" la pièce au lieu de seulement glisser (propositions à faire : pièce de face ou sur la tranche), retour discret au déverrouillage sur iPhone, minuterie discrète, historique des tours
 
 **Sécurité & Comptes** : compte admin + mot de passe, réglages verrouillés pour autres utilisateurs, mode démo
 
-**Favoris & Routine** : système de favoris, mode routine (nommer/rechercher/partager)
+**Favoris & Routine** : système de favoris, recherche et partage des routines (création, nom et édition sont faits)
 
 **Organisation** : catégories d'objets
 
 **Discrétion** : icône d'app personnalisable, fausse fermeture, catégories cachées selon profil
 
-**Aide** : guide des fonctionnalités, moyen de contact
+**Aide** : moyen de contact (le guide des fonctionnalités est fait)
 
 **Compatibilité** : test/adaptation Android
 

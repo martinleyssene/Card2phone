@@ -33,6 +33,14 @@ function toggleSensors(el) {
   });
 }
 
+// ── VERROUILLAGE : ZONE DE DÉVERROUILLAGE ──
+function onUnlockZoneChange() {
+  const sel = document.getElementById('unlock-zone-select');
+  if (!sel) return;
+  state.settings.unlockZone = sel.value;
+  saveToStorage();
+}
+
 // ── SEUIL DE SORTIE ──
 function updateExitThreshold(val) {
   state.settings.exitThreshold = parseInt(val);

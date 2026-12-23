@@ -12,7 +12,9 @@
       display: flex;
       flex-direction: column;
       height: 100vh;
-      padding: 20px;
+      /* Marge en haut/bas : sans elle le titre passe sous la barre d'état (heure, batterie)
+         de l'iPhone, l'appli s'affichant en plein écran (viewport-fit=cover). */
+      padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px calc(env(safe-area-inset-bottom, 0px) + 20px);
       overflow-y: auto;
     }
 
@@ -166,7 +168,7 @@
       overflow: hidden;
     }
 
-    #wallpaper {
+    #wallpaper, #wallpaper-next, #wpadj-bg {
       position: fixed;
       top: 0;
       left: 0;
@@ -177,6 +179,9 @@
       margin: 0;
       padding: 0;
     }
+
+    /* Page voisine pendant un glissement entre fonds d'écran (cachée le reste du temps) */
+    #wallpaper-next { display: none; will-change: transform; }
 
     #status-mask {
       position: fixed;
