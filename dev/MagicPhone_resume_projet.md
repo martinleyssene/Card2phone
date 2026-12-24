@@ -52,8 +52,9 @@ PWA qui simule un objet (carte, pièce...) apparaissant "derrière" l'écran du 
 - **Swipe entre fonds d'écran façon iOS** (`setupWallpaperSwipe`) : la page suit le doigt, la voisine arrive sur un 2e calque `#wallpaper-next`, fin du geste animée en décélérant. Pas de boucle (résistance au bout de la liste) ; le fondu entre deux fonds a été retiré (Martin ne l'aimait pas)
 - **Zoom et position du fond** (`layoutWallpaper`, `mp_wpadjust`) : page de réglage au pinch zoom (un doigt déplace, deux doigts zooment, 0,5× à 4×), enregistrée en proportions de l'écran, valable pour tous les fonds. Les réglages du fond sont regroupés dans la section « Fonds d'écran » (fonds, modèle de téléphone, réglage fin du bandeau, zoom/position)
 - **Taille de l'objet au pinch zoom** : plus de curseur ; on pince, « Valider » fait de la taille affichée le nouveau 100 % (`realSize` de l'objet ; pour les objets par défaut, stocké dans `mp_realsizes`)
-- **Import d'images fiabilisé** : chaque image est relue dans un canvas puis ré-encodée (PNG si transparence possible, sinon JPEG, 1200 px max) ; image illisible refusée avec message ; refus si stockage plein (`saveToStorage` renvoie maintenant vrai/faux) ; un objet déjà cassé affiche « Image illisible — toucher pour supprimer ». Cause exacte du cadre blanc « ? » non confirmée
+- **Import d'images fiabilisé** : chaque image est relue dans un canvas puis ré-encodée (PNG si transparence possible, sinon JPEG, 1200 px max) ; image illisible refusée avec message ; refus si stockage plein (`saveToStorage` renvoie maintenant vrai/faux) ; un objet déjà cassé affiche « Image illisible — toucher pour supprimer ». Cause exacte du cadre blanc « ? » non confirmée : Martin a une image que le nouvel import refuse, à retester plus tard (demander le format, d'où elle vient et le message affiché ; piste : HEIC ou format non décodable par le navigateur)
 - **Corrections** : grande carte (plus large que l'écran) bloquée à gauche (bornes inversées, maintenant triées) ; ancien objet visible un instant au changement d'objet (on attend l'image, `whenImageReady`, avec préchargement) ; boucles de parallaxe et écouteurs qui s'empilaient à chaque lancement (`stopParallax`) ; petits objets légèrement plus rapides (`SMALL_REFERENCE_HALF` 90, `MIN_SMALL_GAIN` 0,5) ; marge sous la barre d'état sur la page principale
+- **Renommer les objets** (2026-12-24) : ligne « Nom » + bouton « Renommer » dans « Objet sélectionné » (40 caractères max) ; pour les objets par défaut, le nom est stocké dans `mp_objnames`. Martin a jugé inutile (et retiré du backlog) le bouton « utiliser ma dernière capture d'écran »
 - **Guide d'utilisation** : bouton « i » en haut de la page principale, rectangle centré sur fond flou, 8 pages, « Passer le guide » entre les flèches (`js/guide.js`, texte dans `GUIDE_PAGES`)
 
 ## À vérifier / tester par Martin
@@ -62,11 +63,9 @@ PWA qui simule un objet (carte, pièce...) apparaissant "derrière" l'écran du 
 
 ## Backlog
 
-**Objets** : nommer/renommer les objets, retournement au tap, sélection secrète du verso, rotation à deux doigts, taille réelle auto à l'import (aujourd'hui : réglée à la main avec « Valider »)
+**Objets** : retournement au tap, sélection secrète du verso, rotation à deux doigts, taille réelle auto à l'import (aujourd'hui : réglée à la main avec « Valider »)
 
 **Apparition / effets** : 3 modes (fantôme / progressif auto / progressif contrôlé par geste-gyroscope ou souffle-micro), animations d'entrée personnalisables (fondu/glissement/zoom/rotation), effet de brillance, ombre portée
-
-**Interface** : bouton "utiliser ma dernière capture d'écran" pour le fond d'écran (pas d'API pour auto-détecter une capture d'écran côté web, donc au mieux : sélecteur Photos pré-trié + instructions claires)
 
 **Son & Haptique** : son personnalisable, retour haptique personnalisé (court/long/double)
 

@@ -15,7 +15,7 @@ const GUIDE_PAGES = [
     title: '1. Tes objets',
     text: [
       "Touche le « + » dans « Objet à faire apparaître » pour importer des images (cartes, pièces...). Utilise de préférence des images détourées (PNG fond transparent).",
-      "Touche un objet pour le sélectionner. Dans « Taille », touche « Régler », pince l'image avec deux doigts pour choisir sa taille, puis « Valider » pour en faire le 100 % de l'objet."
+      "Touche un objet pour le sélectionner ; « Renommer » (dans « Objet sélectionné ») change son nom, visible dans les routines. Dans « Taille », touche « Régler », pince l'image avec deux doigts pour choisir sa taille, puis « Valider » pour en faire le 100 % de l'objet."
     ]
   },
   {
