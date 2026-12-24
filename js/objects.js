@@ -33,6 +33,27 @@ function renderObjects() {
   grid.appendChild(addBtn);
   // Garde la liste « objet pour chaque déclencheur » à jour (après un import, etc.)
   if (typeof renderTriggerObjects === 'function') renderTriggerObjects();
+  updateObjectNameLabel();
+}
+
+// Nom de l'objet sélectionné, affiché dans « Objet sélectionné » (textContent : le nom
+// vient d'un fichier importé ou d'une saisie, donc jamais sous confiance)
+function updateObjectNameLabel() {
+  const el = document.getElementById('object-name-val');
+  if (el) el.textContent = state.selectedObject ? state.selectedObject.name : '—';
+}
+
+function renameSelectedObject() {
+  if (!state.selectedObject) { alert("Sélectionne un objet d'abord !"); return; }
+  const obj = state.objects.find(o => o.id === state.selectedObject.id) || state.selectedObject;
+  const v = prompt('Nouveau nom de l\'objet :', obj.name);
+  if (v === null) return;
+  const name = v.trim().slice(0, 40);
+  if (!name) return;
+  obj.name = name;
+  state.selectedObject.name = name;
+  saveToStorage();
+  renderObjects();
 }
 
 function deleteObject(id) {

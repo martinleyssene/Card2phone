@@ -15,6 +15,14 @@ function loadFromStorage() {
         if (o.id.toString().startsWith('default_') && map[o.id]) o.realSize = map[o.id];
       });
     }
+    // Noms choisis par l'utilisateur pour les objets par défaut
+    const names = localStorage.getItem('mp_objnames');
+    if (names) {
+      const nmap = JSON.parse(names);
+      state.objects.forEach(o => {
+        if (o.id.toString().startsWith('default_') && typeof nmap[o.id] === 'string') o.name = nmap[o.id];
+      });
+    }
     const wps = localStorage.getItem('mp_wallpapers');
     if (wps) state.wallpapers = JSON.parse(wps);
     const adj = localStorage.getItem('mp_wpadjust');
@@ -53,6 +61,11 @@ function saveToStorage() {
       if (o.id.toString().startsWith('default_') && o.realSize) sizeMap[o.id] = o.realSize;
     });
     localStorage.setItem('mp_realsizes', JSON.stringify(sizeMap));
+    const nameMap = {};
+    state.objects.forEach(o => {
+      if (o.id.toString().startsWith('default_') && o.name) nameMap[o.id] = o.name;
+    });
+    localStorage.setItem('mp_objnames', JSON.stringify(nameMap));
     localStorage.setItem('mp_wallpapers', JSON.stringify(state.wallpapers));
     localStorage.setItem('mp_wpadjust', JSON.stringify(state.wallpaperAdjust));
     localStorage.setItem('mp_settings', JSON.stringify(state.settings));
